@@ -1,0 +1,14 @@
+shape0 xMin 0 xMax 1 yMin 0 yMax 1 bits 15
+shape1 xMin -4 xMax -1 yMin -4 yMax -1 bits 27044
+shape2 xMin -1 xMax 0 yMin -2 yMax -1 bits 15
+shape3 xMin -6 xMax 6 yMin -11 yMax 1 bits 5847790826730842783655112529896170871313130586176
+shape4 xMin -1 xMax 6 yMin -6 yMax 1 bits 145528069113811040
+shape5 xMin -8 xMax -1 yMin -8 yMax 5 bits 1947289708637276813645754204684416
+shape6 xMin -8 xMax 4 yMin -9 yMax 6 bits 77134203081006918228657399642893131733538528310579680600653840
+shape7 xMin -6 xMax 4 yMin 3 yMax 6 bits 3504693313740
+shape8 xMin -2 xMax -1 yMin -3 yMax -2 bits 15
+shape9 xMin -7 xMax 5 yMin -12 yMax 0 bits 5847790826730842783655112529896170871313130586176
+shape10 xMin -2 xMax 5 yMin -7 yMax 0 bits 145528069113811040
+shape11 xMin -7 xMax 5 yMin -7 yMax 1 bits 652212428354210905527765807808704
+shape12 xMin -6 xMax 5 yMin -7 yMax 1 bits 1273852399129318174858917609856
+shape13 xMin 1 xMax 3 yMin -2 yMax 1 bits 1686

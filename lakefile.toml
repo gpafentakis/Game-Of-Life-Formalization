@@ -16,3 +16,11 @@ rev = "v4.30.0-rc2"
 
 [[lean_lib]]
 name = "GameOfLifeFormalization"
+
+[[lean_lib]]
+name = "Challenge"
+srcDir = "verify"
+
+[[lean_lib]]
+name = "Solution"
+srcDir = "verify"

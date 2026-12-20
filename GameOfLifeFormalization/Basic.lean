@@ -1,11 +1,17 @@
-import Mathlib
-import Std
+import Mathlib.Dynamics.PeriodicPts.Defs
+
 open Std
+
+/-!
+# The Game of Life on finite patterns
+
+A pattern is a finite set of live cells (`GameState`); `step` is one generation of B3/S23, computed
+from the eight `neighborOffsets`. `LifeInfinite.lean` extends the rule to arbitrary cell sets.
+-/
 
 abbrev GameState := Finset (ℤ × ℤ)
 
-def neighborOffsets : List (ℤ × ℤ) :=
-  [(-1,-1),(-1,0),(-1,1),(0,-1),(0,1),(1,-1),(1,0),(1,1)]
+def neighborOffsets : List (ℤ × ℤ) := [(-1,-1),(-1,0),(-1,1),(0,-1),(0,1),(1,-1),(1,0),(1,1)]
 
 def liveNeighbors (s : GameState) (i j : ℤ) : ℕ :=
   (neighborOffsets.filter fun d =>
@@ -19,61 +25,33 @@ def step (s : GameState) : GameState :=
     let n := liveNeighbors s i j
     if (i, j) ∈ s then n == 2 || n == 3 else n == 3)
 
-theorem no_life_from_nothing (g : GameState) (h : g = ∅) :
-((step g) = ∅) := by
-    rw[h]
-    decide
+theorem dead_stays_dead (g : GameState) (n : ℕ) (h : g = ∅) : step^[n] g = ∅ :=
+  h ▸ Function.iterate_fixed (by simp [step] : step ∅ = ∅) n
 
-theorem dead_stays_dead (g : GameState) (n : ℕ)
-    (h : g = ∅) :
-     (step^[n] g) = ∅ := by
-  induction n with
-  | zero =>
-    simp [h]
-    | succ n ih =>
-      rw [Function.iterate_succ_apply']
-      apply no_life_from_nothing
-      exact ih
 structure BoundingBox where
   xMin : ℤ
   xMax : ℤ
   yMin : ℤ
   yMax : ℤ
+  deriving DecidableEq
 
 def BoundingBox.contains (b : BoundingBox) (p : ℤ × ℤ) : Bool :=
   decide (b.xMin ≤ p.1) && decide (p.1 ≤ b.xMax) &&
   decide (b.yMin ≤ p.2) && decide (p.2 ≤ b.yMax)
 
-def periodic_structure (g : GameState) : Prop :=
-  ∃ k : ℕ, k > 1 ∧ step^[k] g = g
+def restrictToBox (s : GameState) (b : BoundingBox) : GameState := s.filter (fun p => b.contains p)
 
-lemma periodic_iterate (g : GameState) (k : ℕ) (hk : step^[k] g = g) (n : ℕ) :
-    step^[n * k] g = g := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Nat.succ_mul, Function.iterate_add_apply, hk, ih]
+lemma restrictToBox_eq_self (s : GameState) (b : BoundingBox) (hs : ∀ p ∈ s, b.contains p = true) :
+    restrictToBox s b = s := by
+  simp [restrictToBox]
+  grind
 
-theorem periodic_means_alive (g : GameState) (hp : periodic_structure g) (n : ℕ)
-    (h : g.Nonempty) : (step^[n] g).Nonempty := by
-  by_contra hi
-  obtain ⟨k, hk_pos, hk_eq⟩ := hp
-  have hnk : step^[n * k] g = g := periodic_iterate g k hk_eq n
-  have hlive : (step^[n * k] g).Nonempty :=  by simpa [hnk] using h
-  simp only [Finset.not_nonempty_iff_eq_empty] at hi
-  apply dead_stays_dead _ _ at hi
-  rw [← Function.iterate_add_apply step (n*(k-1)) n] at hi
-  rw [Nat.mul_sub_left_distrib,mul_one,Nat.sub_add_cancel] at hi
-  · rw [hi] at hlive
-    contradiction
-  nlinarith
+lemma periodic_iterate (g : GameState) (k : ℕ) (hk : step^[k] g = g) (n : ℕ) : step^[n * k] g = g :=
+  Function.IsPeriodicPt.const_mul hk n
 
-def printGameState (s : GameState) (square_size : ℕ) : IO Unit := do
-  for i in List.range square_size do
-    let mut row := ""
-    for j in List.range square_size do
-      if ((i : ℤ), (j : ℤ)) ∈ s then
-        row := row ++ "@"
-      else
-        row := row ++ "."
-    IO.println row
+def expandBBox (b : BoundingBox) (pad : Int) : BoundingBox := {
+  xMin := b.xMin - pad,
+  xMax := b.xMax + pad,
+  yMin := b.yMin - pad,
+  yMax := b.yMax + pad
+}
