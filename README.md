@@ -71,7 +71,6 @@ which glider salvos from the factories rewrite to increment, decrement and test 
 The proof is around 10k lines excluding the comments and any empty lines. The work tries to follow a non-constructive philosophy where components are shown to exist rather than written out. A general theorem proves that a part with the needed properties exists, and the proof then picks one with Classical.choose, instead of building it cell by cell or finding it with an outside search. The advantage of this choice is that the proof depends on what a part does and not on how it is built. This has three consequences. First, the proofs are general. Second, the kernel never has to evaluate the large structures (only the small basic tiles are simulated). Third, there is no generated data to trust or to try to synchronize. Therefore, changing a parameter and replacing a tile means only the facts about the changed part need rechecking, as long as it keeps the hypothesized properties. 
 
 &nbsp;
-
 Completing this project relied heavily on Opus 5.5.
 
 ## References
