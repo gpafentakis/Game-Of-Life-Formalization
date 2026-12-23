@@ -6,9 +6,10 @@ noncomputable section
 # The fan
 
 48 lanes of latency `2 Lg` in the middle stage's order: lanes `15 z + j` (`j < 14`), the gated lanes
-of zone `z`, east from `(408 (base z + gm j), xo)` (lag 2) to the cut `xo + Lg`; lane `15 z + 14`,
-the token, from `A_z` (lag 1) south, `SE` onto row `τ_z = 408 base z − 420`, east; lanes `45 + z`,
-the token's return, north from `B_z` (lag 3) for `Lg / 2` periods.
+of zone `z`, east from `(P (base z + gm j), xo)` (lag 2) to the cut `xo + Lg`; lane `15 z + 14`,
+the token, from `A_z` (lag 0) south, `SE` onto row `τ_z = P (base z − 1)`, east to `xo + Lg − 3`
+(lag 2) (`P = 544`, the bus's lane pitch); lanes `45 + z`, the token's return, north from `B_z`
+(lag 0) for `Lg / 2` periods.
 -/
 
 set_option linter.unusedVariables false
@@ -22,16 +23,15 @@ variable (G : TokenReturn.Geo)
 namespace Geo
 
 def base (z : ℕ) : ℕ := 5 + 110 * z
-def zz (z : Fin 3) : ℤ := ((z : ℕ) : ℤ)
 /-- The row of zone `z`'s token on the cut. -/
-def tau (z : Fin 3) : ℤ := 1620 + Frame.zonePitch * zz z
+def tau (z : Fin 3) : ℤ := Frame.zoneRow + ZoneData.tokRow + Frame.zonePitch * Frame.zz z
 lemma half_ok (G : TokenReturn.Geo) : Kit.ships ≤ G.Lg / 2 ∧ Kit.ships ∣ G.Lg / 2 := by
   have := G.hLg'; obtain ⟨t, ht⟩ := G.hLg
   exact ⟨by (simp only [consts] at *; omega), ⟨t, by (simp only [consts] at *; omega)⟩⟩
 
 def kLegs (G : TokenReturn.Geo) (z : Fin 3) : List Polyline.Leg := [⟨.SE, (tau z, xc G z)⟩]
 def kp₀ (G : TokenReturn.Geo) (z : Fin 3) : Port := ⟨.south, (Az z, xc G z), 0⟩
-def kF (G : TokenReturn.Geo) (z : Fin 3) : Port := ⟨.east, (tau z, G.xo + G.Lg - 30), 0⟩
+def kF (G : TokenReturn.Geo) (z : Fin 3) : Port := ⟨.east, (tau z, G.xo + G.Lg - 33), 2⟩
 
 /-- The token's corner tile: `SE` at the row `τ_z`. -/
 def kT (G : TokenReturn.Geo) (z : Fin 3) : List BoundingBox :=
@@ -41,24 +41,19 @@ end Geo
 
 open Geo
 
-attribute [layout] kT kLegs kp₀ kF turnA_T turnA_P turnA_inp turnA_out tau Geo.zz OddTree.Geo.zz
+attribute [layout] kT kLegs kp₀ kF turnA_T turnA_P turnA_inp turnA_out tau
 
 variable (z : Fin 3)
 
 /-- The token route's envelope: the descent, the turn and the run east. -/
 def tokE : List BoundingBox :=
   [⟨Az z - 3, tau z - 30, xc G z - 6, xc G z + 6⟩,
-   ⟨tau z - 150, tau z + 80, xc G z - 80, G.xo + G.Lg + 10⟩]
+   ⟨tau z - 150, tau z + 80, xc G z - 100, G.xo + G.Lg + 10⟩]
 
-/-- **The token's route at lag 0**, by the polyline theorem. -/
-theorem kSpec : LaneSpec (kp₀ G z) ⟨.east, (tau z, G.xo + G.Lg), 0⟩ (2 * G.Lg) (kT G z)
+/-- **The token's route**, by the polyline theorem: from lag 0 south to lag 2 east. -/
+theorem tokSpec : LaneSpec (kp₀ G z) ⟨.east, (tau z, G.xo + G.Lg - 3), 2⟩ (2 * G.Lg) (kT G z)
     (tokE G z) :=
   Polyline.laneSpec (Polyline.ray (kF G z)) _ (kLegs G z) (by layout_close [tokE])
-
-/-- **The token's route**, at lag 1. -/
-theorem tokSpec : LaneSpec ⟨.south, (Az z, xc G z), 1⟩ ⟨.east, (tau z, G.xo + G.Lg), 1⟩
-    (2 * G.Lg) (kT G z) (tokE G z) :=
-  (kSpec G z).delay 1 (by layout_close [tokE]) (by layout_close [tokE])
 
 def tok : Piece := (tokSpec G z).piece
 
@@ -70,10 +65,11 @@ def gm (j : ℕ) : ℕ := 12 - j + 13 * (j / 13)
 
 /-- Gated lane `m` of zone `z`. -/
 def gated (z m : ℕ) : Piece :=
-  Piece.ray ⟨.east, (408 * ((base z + m : ℕ) : ℤ), G.xo), 2⟩ (G.Lg / 2) (half_ok G).1 (half_ok G).2
+  Piece.ray ⟨.east, (kitG.P * ((base z + m : ℕ) : ℤ), G.xo), 2⟩ (G.Lg / 2) (half_ok G).1
+    (half_ok G).2
 
 /-- The return of zone `z`'s token. -/
-def tret : Piece := Piece.ray ⟨.north, (Bz z, G.xt z), 3⟩ (G.Lg / 2) (half_ok G).1 (half_ok G).2
+def tret : Piece := Piece.ray ⟨.north, (Bz z, G.xt z), 0⟩ (G.Lg / 2) (half_ok G).1 (half_ok G).2
 
 /-- Lane `i` of the fan. -/
 def lane (i : Fin 48) : Piece :=
@@ -107,7 +103,7 @@ lemma lane_cov (i : Fin 48) :
 
 lemma E_sep (i j : Fin 48) (h : i < j) : BoxesSep (E G i) (E G j) := by
   unfold E
-  split_ifs <;> simp only [gated, tret, tokE, tau, Geo.zz, Az, Bz, xc, base, gm, Nat.cast_add,
+  split_ifs <;> simp only [gated, tret, tokE, tau, Frame.zz, Az, Bz, xc, base, gm, Nat.cast_add,
     Nat.cast_mul, Nat.cast_ofNat] <;> layout_close
 
 /-- **The fan.** -/

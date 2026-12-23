@@ -43,21 +43,21 @@ abbrev tg : TokenReturn.Geo := G.toS2.toGeo
 def Fp : LGate (245 + G.w) (245 + G.w) := Blocks.delayed G.B 2 (by norm_num)
 
 /-- Where the controller's bodies lie. -/
-def FT : BoundingBox := ⟨-300, 408 * (244 + (G.w : ℤ)) + 100, 70, G.xo - 3⟩
+def FT : BoundingBox := ⟨-kitG.A₁, kitG.P * (244 + (G.w : ℤ)) + kitG.A₂, 70, G.xo - 3⟩
 /-- Where the controller works. -/
-def FP : BoundingBox := ⟨-300, 408 * (244 + (G.w : ℤ)) + 100, -3, G.xo + 13⟩
+def FP : BoundingBox := ⟨-kitG.A₁, kitG.P * (244 + (G.w : ℤ)) + kitG.A₂, -3, G.xo + 13⟩
 
-lemma Fp_inp (l : Fin (245 + G.w)) : (Fp G).inp l = ⟨.east, (408 * (l : ℤ), 0), 2⟩ := by
+lemma Fp_inp (l : Fin (245 + G.w)) : (Fp G).inp l = ⟨.east, (kitG.P * (l : ℤ), 0), 2⟩ := by
   rw [Fp, Blocks.delayed_inp]
   simp [BusGeom.lane, kitG, Port.later, mul_comm]
 
-lemma Fp_out (l : Fin (245 + G.w)) : (Fp G).out l = ⟨.east, (408 * (l : ℤ), G.xo), 2⟩ := by
+lemma Fp_out (l : Fin (245 + G.w)) : (Fp G).out l = ⟨.east, (kitG.P * (l : ℤ), G.xo), 2⟩ := by
   rw [Fp, Blocks.delayed_out, G.hX]
   simp [BusGeom.lane, kitG, Port.later, mul_comm]
 
-lemma Fp_latency : (Fp G).latency = 2 * G.xo + 840 * G.k := by
+lemma Fp_latency : (Fp G).latency = 2 * G.xo + 1200 * G.k := by
   rw [Fp, Blocks.delayed_latency, G.hX, G.hkB]
-  simp only [kitG]
+  simp only [kitG, bumpA]
   ring
 
 lemma Fp_tight : Covered (Fp G).tight [FT G] := by
@@ -67,7 +67,7 @@ lemma Fp_tight : Covered (Fp G).tight [FT G] := by
   rw [Blocks.pre_X] at h2
   refine ⟨FT G, List.mem_singleton_self _, ?_⟩
   simp only [BusGeom.TightOK, BusGeom.Band, BusGeom.RowsOK, kitG] at h2
-  simp only [FT, BoundingBox.Sub, G.hX]
+  simp only [FT, BoundingBox.Sub, G.hX, kitG_P, kitG_A₁, kitG_A₂]
   push_cast at h2 ⊢
   omega
 
@@ -76,7 +76,7 @@ lemma Fp_procs : Covered (Fp G).procs [FP G] := by
   refine ⟨FP G, List.mem_singleton_self _, ?_⟩
   change b ∈ (Blocks.pre G.B).g.procs ++ ((Blocks.pre G.B).g.tight ++
     (Blocks.delaySpec G.B 2 (by norm_num)).outs) at hb
-  simp only [FP, BoundingBox.Sub, G.hX]
+  simp only [FP, BoundingBox.Sub, G.hX, kitG_P, kitG_A₁, kitG_A₂]
   rcases List.mem_append.mp hb with hb | hb
   · have h := (Blocks.pre G.B).hprocs b hb
     rw [Blocks.pre_X] at h
@@ -110,7 +110,7 @@ def treesC : List BoundingBox :=
 lemma treeT_eq (z : Fin 3) : OddTree.treeT (tg G) z =
     (OddTree.fk (tg G) z).tight ++ (sTiles (tg G) z ++ bTiles (tg G) z) := rfl
 
-attribute [layout] treeT_eq OddTree.fk OddTree.coarse FT FP tg
+attribute [layout] treeT_eq OddTree.fk OddTree.coarse OddTree.sideS OddTree.sideB FT FP tg
 
 lemma bs_app_r {A B C : List BoundingBox} (h : BoxesSep A B) (h' : BoxesSep A C) :
     BoxesSep A (B ++ C) := by
@@ -283,7 +283,7 @@ lemma hκ : ∀ x, P G x → ∀ j, ((Fpar G).fixIn (ι G)).fn x j = true → �
 lemma S1_hL : Kit.period ∣ ((Fpar G).fixIn (ι G)).latency := by
   rw [fixIn_latency, show (Fpar G).latency = _ from Fp_latency G, G.hX]
   obtain ⟨q, hq⟩ := G.B.hX
-  exact ⟨2 + q + 14 * G.k, by (simp only [consts] at *; omega)⟩
+  exact ⟨2 + q + 20 * G.k, by (simp only [consts] at *; omega)⟩
 
 /-- **The first stage.** -/
 noncomputable def stage : SGate (6 + G.w) (48 + G.w) :=

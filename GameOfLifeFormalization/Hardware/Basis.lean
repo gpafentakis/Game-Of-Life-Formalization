@@ -1,15 +1,15 @@
 import GameOfLifeFormalization.Hardware.BitCert
 
 /-!
-# Tile certificates and the AND tile
+# Tile certificates and the eater
 
-`certify_iter` and `body_cert` turn one board walk (`BitCert.runOK`) into the facts a tile needs: its
-body repeats every period and every phase stays in its box. The AND tile `and-en-e` of the CakeML
-Life construction (arXiv:2504.00263) is certified for the runs with the
-north input off (`and_00`, `and_10`): it then eats a lone east ship, which makes it the kit's sink
-(`Primitives.sinkGate`). `notFn` is the truth table `(a ∧ ¬b, b ∧ ¬a)` of two annihilating lanes
-(`KitTiles.coll2Gate`); with input 0 held `true` (a gun-free body cannot create a ship) it gives
-`¬b`.
+`certify_iter` and `body_cert` turn one board walk (`BitCert.runOK`) into the facts a tile needs:
+its body repeats every period and every phase stays in its box; `LGate.certTile` makes a gate from
+such a body and one board certificate per input. The kit's sink is the smallest eater of an east
+ship: eater 1, the 7-cell fishhook, placed where a fork's through output passes; it takes the ship
+and is back unchanged within the kit's latency (`sink_run`, `sinkGate`). `notFn` is the truth table
+`(a ∧ ¬b, b ∧ ¬a)` of two annihilating lanes (`KitTiles.coll2Gate`); with input 0 held `true` (a
+gun-free body cannot create a ship) it gives `¬b`.
 -/
 
 lemma boundaryClearForSteps_mono {b : BoundingBox} {bv : BitVec (b.rows * b.cols)} {n k : ℕ}
@@ -28,61 +28,69 @@ lemma certify_iter (g : GameState) (b : BoundingBox) (n : ℕ) (hcols : 0 < b.co
   decode_iterate b g k hcols hv hv2 hin (boundaryClearForSteps_mono hclear hk) k le_rfl
 
 /-- **A periodic tile body**: one walk of its board shows it repeats after `n` generations,
-    another that each of its `n` phases lies in the box `c`; so every generation does. -/
-theorem body_cert (g : GameState) (b c : BoundingBox) (n : ℕ)
+    another that each of its `n` phases lies in the boxes `cs`; so every generation does. -/
+theorem body_cert (g : GameState) (b : BoundingBox) (cs : List BoundingBox) (n : ℕ)
     (h : 0 < n ∧ (0 < b.cols ∧ 0 ≤ b.xMax - b.xMin ∧ 0 ≤ b.yMax - b.yMin) ∧
       (∀ p ∈ g, b.contains p = true) ∧
       BitCert.runOK b n (finsetToBitVec g b) (finsetToBitVec g b) = true ∧
-      BitCert.Inside c b ∧ c.yMin ≤ c.yMax ∧
-      BitCert.phasesOK b (BitCert.boxMask b c) n (finsetToBitVec g b) = true) :
-    step^[n] g = g ∧ ∀ k, ∀ p ∈ step^[k] g, InBox c p := by
-  obtain ⟨hn, ⟨hcols, hv, hv2⟩, hin, hrun, hs, hcv, hph⟩ := h
+      (∀ c ∈ cs, BitCert.Inside c b ∧ c.yMin ≤ c.yMax) ∧
+      BitCert.phasesOK b (BitCert.boxesMask b cs) n (finsetToBitVec g b) = true) :
+    step^[n] g = g ∧ ∀ k, ∀ p ∈ step^[k] g, ∃ c ∈ cs, InBox c p := by
+  obtain ⟨hn, ⟨hcols, hv, hv2⟩, hin, hrun, hs, hph⟩ := h
   have hper := (certifyBV g b n g ⟨⟨hcols, hv, hv2⟩, hin, hin, hrun⟩).2
   refine ⟨hper, fun k p hp => ?_⟩
   rw [← Nat.mod_add_div' k n, Function.iterate_add_apply, periodic_iterate g n hper,
     certify_iter g b n hcols hv hv2 hin (BitCert.runOK_spec _ n _ _ hrun).1
       (Nat.mod_lt k hn).le] at hp
-  exact (BoundingBox.contains_iff c p).mp
-    (BitCert.phases_in_box b c hs hcv n _ hph _ (Nat.mod_lt k hn) p hp)
+  obtain ⟨c, hc, hpc⟩ := BitCert.phases_in_boxes b cs hs n _ hph _ (Nat.mod_lt k hn) p hp
+  exact ⟨c, hc, (BoundingBox.contains_iff c p).mp hpc⟩
 
 /-- The truth table of the collision: `(a ∧ ¬b, b ∧ ¬a)`. -/
 def notFn : BFun 2 2 := fun x => ![x 0 && !x 1, x 1 && !x 0]
 
-/-- The AND tile body, decoded from `and-en-e.rle`
-    (stored as a bit board on its box). The tile-corner cell `(0,0)` and the input-port
-    marker `(71,0),(73,0),(74,1)` are removed. -/
-tile_file andBody "bits/andBody.txt"
+lemma fin1_vec_cases (x : Fin 1 → Bool) : x = ![false] ∨ x = ![true] := by
+  have h : x = ![x 0] := by funext i; fin_cases i; rfl
+  rw [h]; cases x 0 <;> simp
 
-/-- East input (row 71, entering at column 0). -/
-def andE : Port := ⟨.east, (71, 0), 0⟩
-/-- North input: entering from below at column 64, one generation ahead. -/
-def andN : Port := ⟨.north, (144, 64), 1⟩
-/-- East output, at the far edge of the tile after `Kit.latency` generations. -/
-def andOut : Port := ⟨.east, (71, 150), 0⟩
+/-- **A certified tile**: a body repeating every period inside `tight`, and a certified board run
+    for every input. -/
+def LGate.certTile {n m : ℕ} (body : GameState) (inp : Fin n → Port) (out : Fin m → Port)
+    (fn : BFun n m) (L : ℕ) (board : BoundingBox) (tight : List BoundingBox)
+    (hb : step^[Kit.period] body = body ∧ ∀ k, ∀ p ∈ step^[k] body, ∃ c ∈ tight, InBox c p)
+    (hr : ∀ x, StaysIn (signals inp x ∪ body) [board] L ∧
+      step^[L] (signals inp x ∪ body) = body ∪ signals out (fn x)) : LGate n m where
+  body       := body
+  inp        := inp
+  out        := out
+  fn         := fn
+  latency    := L
+  period     := Kit.period
+  period_pos := by norm_num
+  tight      := tight
+  procs      := [board]
+  body_periodic := hb.1
+  body_tight := hb.2
+  proc x := (hr x).1
+  run x := (hr x).2
 
-/-- The board for every AND simulation (3 cells of margin around the hull of all runs). -/
-def andBoard : BoundingBox := tileBoard andBody_box [andE, andN, andOut]
-/-- The idle body stays here. -/
-def andTight : BoundingBox := andBody_box
+/-- Eater 1 (the fishhook), on the lane of row 71. -/
+tile_file eater "bits/eater.txt"
 
-def andFn : BFun 2 1 := fun x => ![x 0 && x 1]
+/-- The ship to eat: east, row 71, entering at column 58 (the eater sits where a fork's through
+    output passes, `Primitives.turnGate`). -/
+def sinkE : Port := ⟨.east, (71, 58), 0⟩
+def sinkBoard : BoundingBox := tileBoard eater_box [sinkE]
 
-/-- The idle body repeats every 60 generations, each phase in `andTight`. -/
-theorem andBody_cert : step^[Kit.period] andBody = andBody ∧ ∀ k, ∀ p ∈ step^[k] andBody, InBox andTight p :=
-  body_cert _ andBoard _ Kit.period
-    (by simp (disch := decide) only [bitcert]; decide +kernel)
+theorem eater_cert : step^[Kit.period] eater = eater ∧ ∀ k, ∀ p ∈ step^[k] eater, ∃ c ∈ [eater_box], InBox c p :=
+  body_cert _ sinkBoard _ Kit.period (by simp (disch := decide) only [bitcert]; decide +kernel)
 
-/-- The four input cases, each certified on the board. -/
-theorem and_00 :
-    StaysIn (signals ![andE, andN] ![false, false] ∪ andBody) [andBoard] Kit.latency ∧
-    step^[Kit.latency] (signals ![andE, andN] ![false, false] ∪ andBody)
-      = andBody ∪ signals ![andOut] (andFn ![false, false]) :=
-  certifyBV _ andBoard Kit.latency _
-    (by simp (disch := decide) only [bitcert]; decide +kernel)
+theorem sink_run (x : Fin 1 → Bool) :
+    StaysIn (signals ![sinkE] x ∪ eater) [sinkBoard] Kit.latency ∧
+    step^[Kit.latency] (signals ![sinkE] x ∪ eater) = eater ∪ signals Fin.elim0 ((fun _ => ![]) x) := by
+  rw [signals_zero]
+  rcases fin1_vec_cases x with rfl | rfl <;>
+    exact certifyBV _ sinkBoard Kit.latency _ (by simp (disch := decide) only [bitcert]; decide +kernel)
 
-theorem and_10 :
-    StaysIn (signals ![andE, andN] ![true, false] ∪ andBody) [andBoard] Kit.latency ∧
-    step^[Kit.latency] (signals ![andE, andN] ![true, false] ∪ andBody)
-      = andBody ∪ signals ![andOut] (andFn ![true, false]) :=
-  certifyBV _ andBoard Kit.latency _
-    (by simp (disch := decide) only [bitcert]; decide +kernel)
+/-- **The sink**: an eater for east-bound ships. -/
+def sinkGate : LGate 1 0 :=
+  .certTile eater ![sinkE] Fin.elim0 (fun _ => ![]) Kit.latency sinkBoard [eater_box] eater_cert sink_run

@@ -16,17 +16,16 @@ set_option linter.unusedVariables false
 
 namespace ZoneBank
 
-open LifeSet Device LGate SGate ZoneModule ZoneStage Regions OddTree.Geo Loop
+open LifeSet Device LGate SGate ZoneData ZoneModule ZoneStage Regions OddTree.Geo Loop
 
-/-- A strip condition, as numbers. -/
+attribute [consts] ZoneCore.tb_lo
+
+/-- A strip condition, in the strip's far edge `σL` (`G₀_σL`) and the table's `lo`. -/
 lemma farStrip_iff (b : BoundingBox) : FarStrip G₀ b ↔
-    (35 ≤ b.yMin - b.xMax ∨ b.yMax - b.xMin ≤ -40 ∨ b.xMax + b.yMax + 6 ≤ -22120 ∨
-      ((18 ≤ b.yMin - b.xMax ∨ b.yMax - b.xMin ≤ -19) ∧ b.xMax + b.yMax + 6 ≤ -47) ∨
-      b.xMax + 26 ≤ -11053 ∨ b.yMax + 28 ≤ -11053) := by
-  unfold FarStrip ZoneCore.Geo.σL
-  rw [ZoneCore.tb_lo]
-  simp only [G₀]
-  norm_num
+    (35 ≤ b.yMin - b.xMax ∨ b.yMax - b.xMin ≤ -40 ∨ b.xMax + b.yMax + 6 ≤ 2 * G₀.σL - 14 ∨
+      ((18 ≤ b.yMin - b.xMax ∨ b.yMax - b.xMin ≤ -19) ∧
+        b.xMax + b.yMax + 6 ≤ RegisterTable.table.lo) ∨
+      b.xMax + 26 ≤ G₀.σL ∨ b.yMax + 28 ≤ G₀.σL) := Iff.rfl
 
 lemma farRest_iff (b : BoundingBox) : FarRest G₀ b ↔
     (FarStrip G₀ b ∨ (b.xMax ≤ 0 ∧ BoxSep b ⟨-4, 1, -4, 1⟩)) := Iff.rfl
@@ -49,7 +48,11 @@ lemma zz_far (a b : Fin 3) (h : a < b) : FarSets (Zz G a).procs (Zz G b).procs :
   refine (zones_far (dz G b) (dz G a) ?_ ?_ ?_ ?_).symm <;> layout_close
 
 def tm (z : Fin 3) : Piece :=
-  Piece.ray ⟨.north, (Bz z - G.Lg, G.xt z), 3⟩ 104910 (by norm_num) ⟨6994, by norm_num⟩
+  Piece.ray ⟨.north, (Bz z - G.Lg, G.xt z), 0⟩ (Frame.zoneTick / 4)
+    (by
+      simp only [consts]
+      decide)
+    ⟨Frame.zoneTick / 60, by simp only [consts]⟩
 
 attribute [layout] tm
 

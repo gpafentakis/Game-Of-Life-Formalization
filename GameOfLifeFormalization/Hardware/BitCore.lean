@@ -9,7 +9,7 @@ The cell-by-cell side conditions of a board certificate, restated as whole-bit-s
 that the kernel's big-number arithmetic checks by `decide +kernel`: `blit` places a tile or a box
 mask in a board (`finsetToBitVec_tile`, `boxMask`); the ring is clear when the board is in the
 interior mask (`ringClear_of_mask`); `runOK` checks the ring at every step and the final board;
-decoded boards lie in boxes (`mem_box_of_mask`, `phases_in_box`); unions and
+decoded boards lie in boxes (`mem_boxes_of_mask`, `phases_in_boxes`); unions and
 sparse patterns encode bit by bit. `BitCert` builds `certifyBV` on top, discharged by `bitcert`.
 -/
 
@@ -149,24 +149,38 @@ lemma ringClear_of_mask (b : BoundingBox) (bv : BitVec (b.rows * b.cols))
 /-- The cells of board `b` inside the box `c` (which lies in `b`). -/
 def boxMask (b c : BoundingBox) : ℕ := blit (2 ^ c.cols - 1) 0 c.cols b.cols (dRow c b) (dCol c b) c.rows
 
-/-- **A decoded board lies in a box** when it lies in the box's mask. -/
-lemma mem_box_of_mask (b c : BoundingBox) (hs : Inside c b) (hv : c.yMin ≤ c.yMax)
-    (x : BitVec (b.rows * b.cols))
-    (h : x.toNat &&& boxMask b c = x.toNat) : ∀ p ∈ bitvecToFinset b x, c.contains p = true := by
+/-- The cells of board `b` inside one of the boxes `cs`. -/
+def boxesMask (b : BoundingBox) : List BoundingBox → ℕ
+  | [] => 0
+  | c :: cs => boxMask b c ||| boxesMask b cs
+
+/-- **A decoded board lies in boxes** when it lies in their mask. -/
+lemma mem_boxes_of_mask (b : BoundingBox) (cs : List BoundingBox)
+    (hs : ∀ c ∈ cs, Inside c b ∧ c.yMin ≤ c.yMax) (x : BitVec (b.rows * b.cols))
+    (h : x.toNat &&& boxesMask b cs = x.toNat) : ∀ p ∈ bitvecToFinset b x, ∃ c ∈ cs, c.contains p = true := by
   intro p hp
-  obtain ⟨h1, h2, h3, h4⟩ := hs
   obtain ⟨r, hr, k, hk, hb, rfl⟩ := mem_bitvecToFinset.mp hp
-  have hM : (boxMask b c).testBit (r * b.cols + k) = true := by
+  have hM : (boxesMask b cs).testBit (r * b.cols + k) = true := by
     have := congrArg (fun m => m.testBit (r * b.cols + k)) h
     simp only [Nat.testBit_land] at this
     rw [hb, Bool.true_and] at this; exact this
-  have hw : dCol c b + c.cols ≤ b.cols := by simp only [dCol, BoundingBox.cols]; omega
-  rw [boxMask, testBit_blit _ _ _ _ _ _ _ _ hk hw] at hM
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hM
-  obtain ⟨⟨q1, q2, q3, q4⟩, -⟩ := hM
-  rw [BoundingBox.contains_iff]
-  simp only [BoundingBox.fromIdx, dRow, dCol, BoundingBox.rows, BoundingBox.cols] at *
-  omega
+  clear h hp
+  induction cs with
+  | nil => simp [boxesMask] at hM
+  | cons c cs ih =>
+    simp only [boxesMask, Nat.testBit_or, Bool.or_eq_true] at hM
+    rcases hM with hM | hM
+    · obtain ⟨⟨h1, h2, h3, h4⟩, hv⟩ := hs c (List.mem_cons_self ..)
+      have hw : dCol c b + c.cols ≤ b.cols := by simp only [dCol, BoundingBox.cols]; omega
+      rw [boxMask, testBit_blit _ _ _ _ _ _ _ _ hk hw] at hM
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hM
+      obtain ⟨⟨q1, q2, q3, q4⟩, -⟩ := hM
+      refine ⟨c, List.mem_cons_self .., ?_⟩
+      rw [BoundingBox.contains_iff]
+      simp only [BoundingBox.fromIdx, dRow, dCol, BoundingBox.rows, BoundingBox.cols] at *
+      omega
+    · obtain ⟨c', hc', hp'⟩ := ih (fun c hc => hs c (List.mem_cons_of_mem _ hc)) hM
+      exact ⟨c', List.mem_cons_of_mem _ hc', hp'⟩
 
 /-- Walk `n` steps from `x`: the board stays in its interior at every step, and ends at `y`. -/
 def runOK (b : BoundingBox) : ℕ → BitVec (b.rows * b.cols) → BitVec (b.rows * b.cols) → Bool
@@ -217,11 +231,11 @@ lemma clear_of_phases (b : BoundingBox) (n : ℕ) (x : BitVec (b.rows * b.cols))
   List.all_eq_true.mpr fun j hj =>
     ringClear_of_mask b _ (phasesOK_spec b _ _ x h j (List.mem_range.mp hj))
 
-/-- **Every phase lies in a box**, checked by one walk. -/
-lemma phases_in_box (b c : BoundingBox) (hs : Inside c b) (hv : c.yMin ≤ c.yMax) (n : ℕ) (x : BitVec (b.rows * b.cols))
-    (h : phasesOK b (boxMask b c) n x = true) :
-    ∀ r < n, ∀ p ∈ bitvecToFinset b ((step_bitboard b.rows b.cols)^[r] x), c.contains p = true :=
-  fun r hr => mem_box_of_mask b c hs hv _ (phasesOK_spec b _ n x h r hr)
+/-- **Every phase lies in the boxes**, checked by one walk. -/
+lemma phases_in_boxes (b : BoundingBox) (cs : List BoundingBox) (hs : ∀ c ∈ cs, Inside c b ∧ c.yMin ≤ c.yMax)
+    (n : ℕ) (x : BitVec (b.rows * b.cols)) (h : phasesOK b (boxesMask b cs) n x = true) :
+    ∀ r < n, ∀ p ∈ bitvecToFinset b ((step_bitboard b.rows b.cols)^[r] x), ∃ c ∈ cs, c.contains p = true :=
+  fun r hr => mem_boxes_of_mask b cs hs _ (phasesOK_spec b _ n x h r hr)
 
 /-- The bit index of cell `p` on board `b`. -/
 def idx (b : BoundingBox) (p : ℤ × ℤ) : ℕ := (p.1 - b.xMin).toNat * b.cols + (p.2 - b.yMin).toNat

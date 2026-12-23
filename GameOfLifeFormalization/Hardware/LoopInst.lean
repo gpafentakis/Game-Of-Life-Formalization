@@ -8,9 +8,9 @@ noncomputable section
 
 `Controller.ctrl_exists` gives the controller block for `δ` on `nIn + 1 + a` lanes. Here it is
 renamed to the width `245 + w` with `w = nL + 1 + a` (the looped lanes, the constant, the ancillas),
-padded with straight lanes until `xo = 60 + X ≥ xoMin`, and turned into the parameters `ControlStage.Geo` of
-the global loop (`GlobalLoop.g`). The zone path's length `Lg` is chosen to satisfy the side
-conditions (`hk`, `room`).
+padded with straight lanes until `xo = 60 + X ≥ xoMin`, and turned into the parameters
+`ControlStage.Geo` of the global loop (`GlobalLoop.g`). The zone path's length `Lg` is chosen to
+satisfy the side conditions (`hk`, `room`).
 -/
 
 open LGate Device TickMachine CounterMachine Controller
@@ -50,12 +50,12 @@ noncomputable abbrev w : ℕ := nL S V + 1 + (ctrl δ disp).a
 
 lemma w_eq : w δ disp = nL S V + 1 + (ctrl δ disp).a := rfl
 
-/-- The padded block: `5000` periods of straight lanes after the controller. -/
+/-- The padded block: `xoMin / 30` periods of straight lanes after the controller. -/
 noncomputable def blk : StdBlock kitG (245 + w δ disp) :=
-  (ctrl δ disp).B.seq (StdBlock.rays kitG _ 5000)
+  (ctrl δ disp).B.seq (StdBlock.rays kitG _ (TokenReturn.xoMin / 30))
 
 lemma blk_fn : (blk δ disp).g.fn = (ctrl δ disp).B.g.fn := rfl
-lemma blk_X : (blk δ disp).X = (ctrl δ disp).B.X + Kit.pitch + TokenReturn.xoMin := rfl
+lemma blk_X : (blk δ disp).X = (ctrl δ disp).B.X + Kit.pitch + 30 * (TokenReturn.xoMin / 30) := rfl
 
 /-- The controller's output lanes that the loop keeps are all its live ones. -/
 lemma fn_off (y : Fin (245 + w δ disp) → Bool) (hy : y ⟨245 + nL S V, by rw [w_eq]; omega⟩ = true)
@@ -72,8 +72,9 @@ lemma fn_off (y : Fin (245 + w δ disp) → Bool) (hy : y ⟨245 + nL S V, by rw
   · rw [dif_pos h239, if_neg (by omega)]
   rw [dif_neg h239, if_pos (by omega)]
 
-/-- The zone path's length. -/
-def Lg (k w : ℕ) : ℕ := 30 * (10000 + 7 * k + 616 * w)
+/-- The zone path's length: the least, and what the controller's step `k` (`TokenReturn.Geo.hk`)
+    and each looped lane (`PathStage.Geo.room`) need. -/
+def Lg (k w : ℕ) : ℕ := TokenReturn.lgMin + 300 * k + (2 * Loop.nest + 3 * (Loop.nest / 4)) * w
 
 /-- **The parameters of the global loop.** -/
 noncomputable def geo : ControlStage.Geo where
@@ -81,13 +82,23 @@ noncomputable def geo : ControlStage.Geo where
   Lg := Lg (blk δ disp).k (w δ disp)
   k := (blk δ disp).k
   hxo := by have := (blk δ disp).hX; (simp only [consts] at *; omega)
-  hLg := ⟨_, rfl⟩
-  hk := by unfold Lg; omega
-  hxo' := by rw [blk_X]; omega
-  hLg' := by unfold Lg; omega
+  hLg := by
+    simp only [Lg, consts]
+    omega
+  hk := by
+    simp only [Lg, consts]
+    omega
+  hxo' := by
+    simp only [blk_X, consts]
+    omega
+  hLg' := by
+    simp only [Lg, consts]
+    omega
   w := w δ disp
   hw := by rw [w_eq]; omega
-  room := by unfold Lg; omega
+  room := by
+    simp only [Lg, consts]
+    omega
   B := blk δ disp
   hX := rfl
   hkB := rfl

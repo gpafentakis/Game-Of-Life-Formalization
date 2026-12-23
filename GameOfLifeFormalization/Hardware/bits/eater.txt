@@ -1,0 +1,5 @@
+xMin 68
+xMax 71
+yMin 106
+yMax 109
+bits 13644

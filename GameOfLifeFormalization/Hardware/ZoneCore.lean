@@ -9,8 +9,8 @@ import Mathlib.Order.BourbakiWitt
 # The core of a register zone
 
 One register in its own frame (block position 0 at the origin, gliders south-east): 13 glider
-factories (`Factory.cert`) at stages `σ₀ - D·k` (one less for kind `true`) on lanes `fLane k`, fired
-together, factory 0 most downstream (without the gated ship the clock ships annihilate,
+factories (`Factory.cert`) at stages `σ₀ - D·k` (one to three less, by variant) on lanes `fLane k`,
+fired together, factory 0 most downstream (without the gated ship the clock ships annihilate,
 `Factory.cert_idle`); the register train (`Register.cfgAt`); and the probe (`Probe.probe`) crossing
 position 0. Inputs: ship `j` of factory `k` at index `13 j + k`, the probe at 39; the clock ships
 (`j = 1, 2`) come every tick. Output: the probe after `M` periods, if it survived. An operation
@@ -22,12 +22,12 @@ open LifeSet Device Register RegisterTable TickMachine
 
 namespace ZoneCore
 
-instance : DecidableEq table.Shape := inferInstanceAs (DecidableEq (Fin 14))
+instance : DecidableEq table.Shape := inferInstanceAs (DecidableEq State)
 
 /-- The block. -/
-def blk : table.Shape := (0 : Fin 14)
+def blk : table.Shape := ⟨(0, 0, 0), by decide⟩
 /-- The loaf: a broken register. -/
-def loaf : table.Shape := (1 : Fin 14)
+def loaf : table.Shape := ⟨(1, 0, 0), by decide⟩
 
 /-- The lanes of the three operations, in the order they hit the block. -/
 def incL : List ℤ := [-5, -5, -7, 0, 3, -5, 12]
@@ -39,7 +39,7 @@ lemma run_dec : table.run blk 1 decL = some (blk, 0) := rfl
 
 lemma ge_ops : table.RunGe 0 blk 0 incL ∧ table.RunGe 0 blk 1 decL ∧ table.RunGe 0 loaf 0 repL := by
   refine ⟨?_, ?_, ?_⟩ <;>
-    repeat (first | (refine ⟨by norm_num, _, _, rfl, ?_⟩) | (show (0 : ℤ) ≤ _; norm_num))
+    repeat (first | (refine ⟨by decide, _, _, rfl, ?_⟩) | (show (0 : ℤ) ≤ _; decide))
 
 /-- The lane of each factory. -/
 def fLane : Fin 13 → ℤ := ![-5, 2, -5, 5, -7, 0, 5, 3, 5, -5, 12, 12, -5]
@@ -50,6 +50,13 @@ lemma fLane_bounds (k : Fin 13) : -7 ≤ fLane k ∧ fLane k ≤ 12 := by fin_ca
 /-- The kind of factory `k`: even lanes use kind `true` (`Factory`). With the stages
     of `σf` this puts every gated ship in the probe's position class (`I = (0,0)`), so one bus feeds all of them. -/
 def fKind (k : Fin 13) : Bool := decide (fLane k % 2 = 0)
+
+/-- Whether factory `k` is early: lanes `1, 2 mod 4`, so that every ship arrives at the time the
+    bus's skewers can reach (`Factory`). -/
+def fEarly (k : Fin 13) : Bool := decide (fLane k % 4 = 1 ∨ fLane k % 4 = 2)
+
+/-- The variant of factory `k`. -/
+def fVar (k : Fin 13) : Factory.Var := (fKind k, fEarly k)
 
 /-- The factories an operation fires, downstream first. -/
 def opF : Cmd → List (Fin 13)
@@ -69,7 +76,7 @@ structure Geo where
   D : ℕ
   M : ℕ
   hσ : σ₀ ≤ -200
-  hD : 160 ≤ D
+  hD : 180 ≤ D
   hM : Kit.ships ∣ M
   hC : 12 * (D : ℤ) + 100 - σ₀ ≤ M
 
@@ -77,28 +84,25 @@ variable (G : Geo)
 
 namespace Geo
 
-/-- The stage of factory `k`: the kinds need stages of opposite parity
-    (`Factory`), so kind `true` is one stage upstream. -/
-def σf (k : Fin 13) : ℤ := G.σ₀ - G.D * (k : ℕ) - (if fKind k then 1 else 0)
+/-- The stage of factory `k`: the kinds need stages of opposite parity and an early factory
+    is one stage further (`Factory.shift`), so that every ship is in its bus's class. -/
+def σf (k : Fin 13) : ℤ := G.σ₀ - G.D * (k : ℕ) - Factory.shift (fVar k)
 /-- Below the stage of the most upstream factory. -/
-def σL : ℤ := G.σ₀ - 12 * G.D - 1
+def σL : ℤ := G.σ₀ - 12 * G.D - 2
 /-- Where factory `k` is placed. -/
-def off (k : Fin 13) : ℤ × ℤ := Factory.offset (fKind k) (fLane k) (G.σf k)
+def off (k : Fin 13) : ℤ × ℤ := Factory.offset (fVar k) (fLane k) (G.σf k)
 /-- The tick. -/
 def T : ℕ := 4 * G.M
 
-lemma kshift (k : Fin 13) : 0 ≤ (if fKind k then 1 else 0 : ℤ) ∧ (if fKind k then 1 else 0 : ℤ) ≤ 1 := by
-  split_ifs <;> norm_num
-
 lemma σf_le (k : Fin 13) : G.σL ≤ G.σf k ∧ G.σf k ≤ G.σ₀ := by
   have := k.isLt
-  have := kshift k
+  have := Factory.shift_bounds (fVar k)
   unfold σf σL
   constructor <;> nlinarith [G.hD]
 
-lemma σf_lt {j k : Fin 13} (h : j < k) : G.σf k + G.D ≤ G.σf j + 1 := by
+lemma σf_lt {j k : Fin 13} (h : j < k) : G.σf k + G.D ≤ G.σf j + 2 := by
   unfold σf
-  have := kshift j; have := kshift k
+  have := Factory.shift_bounds (fVar j); have := Factory.shift_bounds (fVar k)
   have : (j : ℕ) + 1 ≤ k := h
   have : ((j : ℕ) : ℤ) + 1 ≤ ((k : ℕ) : ℤ) := by exact_mod_cast this
   nlinarith
@@ -320,10 +324,10 @@ theorem valid_broken : Valid G brokenSt where
 namespace Geo
 
 /-- Ship `j` (gated, clock, cleaner) of factory `k`. -/
-def pF (j : Fin 3) (k : Fin 13) : Port := (Factory.ports (fKind k) j).translate (G.off k)
+def pF (j : Fin 3) (k : Fin 13) : Port := (Factory.ports (fVar k) j).translate (G.off k)
 
 /-- The box of factory `k`. -/
-def fbox (k : Fin 13) : Set (ℤ × ℤ) := {p | InBox ((Factory.box (fKind k)).translate (G.off k)) p}
+def fbox (k : Fin 13) : Set (ℤ × ℤ) := {p | InBox ((Factory.box (fVar k)).translate (G.off k)) p}
 
 /-- Where the register train lives: a diagonal band, and everything at or after the reactions. -/
 def strip : Set (ℤ × ℤ) :=
@@ -331,7 +335,7 @@ def strip : Set (ℤ × ℤ) :=
     ((-14 ≤ lane p ∧ lane p ≤ 13) ∨ table.lo ≤ dg p)}
 
 /-- Downstream of every factory. -/
-def down : Set (ℤ × ℤ) := {p | 2 * G.σ₀ + 160 ≤ dg p}
+def down : Set (ℤ × ℤ) := {p | 2 * G.σ₀ + 200 ≤ dg p}
 
 /-- Where the probe works. -/
 def pbox : Set (ℤ × ℤ) := {p | -6 ≤ p.1 ∧ p.1 ≤ 3 ∧ -32 ≤ p.2 ∧ p.2 ≤ 2 * (G.M : ℤ) + 4}
@@ -339,9 +343,9 @@ def pbox : Set (ℤ × ℤ) := {p | -6 ≤ p.1 ∧ p.1 ≤ 3 ∧ -32 ≤ p.2 ∧
 end Geo
 
 lemma mem_fbox {k : Fin 13} {p : ℤ × ℤ} (hp : p ∈ G.fbox k) :
-    G.σf k - 59 ≤ p.1 ∧ p.1 ≤ G.σf k + 32 ∧ G.σf k + fLane k - 59 ≤ p.2 ∧
-      p.2 ≤ G.σf k + fLane k + 33 := by
-  have := Factory.box_rel (fKind k)
+    G.σf k - 84 ≤ p.1 ∧ p.1 ≤ G.σf k + 83 ∧ G.σf k + fLane k - 79 ≤ p.2 ∧
+      p.2 ≤ G.σf k + fLane k + 85 := by
+  have := Factory.box_rel (fVar k)
   simp only [Geo.fbox, Set.mem_setOf_eq, InBox, BoundingBox.translate, Geo.off,
     Factory.offset] at hp
   omega
@@ -433,7 +437,7 @@ lemma inp_P : G.inp ⟨39, by omega⟩ = Probe.probe := rfl
 /-- Ships are stated as translated cells: a goal `p ∈ (port.translate d).ship`
     makes the elaborator compute Life steps. -/
 lemma inpF_ship (j : Fin 3) (k : Fin 13) :
-    (G.inp (idx j k)).ship = tr (Factory.ports (fKind k) j).ship (G.off k) :=
+    (G.inp (idx j k)).ship = tr (Factory.ports (fVar k) j).ship (G.off k) :=
   (congrArg Port.ship (inp_F G j k)).trans (Port.ship_translate _ _)
 
 lemma enc_F (c : Cmd) (j : Fin 3) (k : Fin 13) : enc c (idx j k) = decide (j ≠ 0 ∨ k ∈ opF c) := by
@@ -453,7 +457,7 @@ lemma fin40_cases (i : Fin 40) : (∃ j k, i = idx j k) ∨ i = ⟨39, by omega�
 /-- Factory `k` at the start of a tick of command `c`: all three ships if it
     fires, the two clock ships if not. -/
 def fac (c : Cmd) (k : Fin 13) : GameState :=
-  tr (if k ∈ opF c then Factory.ships (fKind k) else Factory.idle (fKind k)) (G.off k)
+  tr (if k ∈ opF c then Factory.ships (fVar k) else Factory.idle (fVar k)) (G.off k)
 
 lemma exists_fin3 {P : Fin 3 → Prop} : (∃ j, P j) ↔ P 0 ∨ P 1 ∨ P 2 := by
   constructor
@@ -462,7 +466,7 @@ lemma exists_fin3 {P : Fin 3 → Prop} : (∃ j, P j) ↔ P 0 ∨ P 1 ∨ P 2 :=
 
 lemma mem_fac {c : Cmd} {k : Fin 13} {p : ℤ × ℤ} :
     p ∈ fac G c k ↔ ∃ j : Fin 3, (j ≠ 0 ∨ k ∈ opF c) ∧
-      p ∈ tr (Factory.ports (fKind k) j).ship (G.off k) := by
+      p ∈ tr (Factory.ports (fVar k) j).ship (G.off k) := by
   rw [exists_fin3]
   unfold fac
   split_ifs with hk <;>
@@ -504,8 +508,8 @@ lemma fac_run (c : Cmd) (k : Fin 13) : step^[160] (fac G c k) = fac' G c k := by
 
 lemma fac_in (c : Cmd) (k : Fin 13) (i : ℕ) (hi : i ≤ 160) :
     (step^[i] (fac G c k) : Set (ℤ × ℤ)) ⊆ G.fbox k := by
-  have hst : StaysIn (if k ∈ opF c then Factory.ships (fKind k) else Factory.idle (fKind k))
-      [Factory.box (fKind k)] 160 := by
+  have hst : StaysIn (if k ∈ opF c then Factory.ships (fVar k) else Factory.idle (fVar k))
+      [Factory.box (fVar k)] 160 := by
     split_ifs
     exacts [(Factory.cert _).1, (Factory.cert_idle _).1]
   intro p hp
@@ -515,17 +519,19 @@ lemma fac_in (c : Cmd) (k : Fin 13) (i : ℕ) (hi : i ≤ 160) :
   simp only [List.mem_singleton] at hb; subst hb
   exact LGate.inBox_translate hqb _
 
-lemma cells_blk : table.cells blk = shape0 := rfl
+lemma cells_blk : table.cells blk = SL.block := by
+  simp [table, cellsR, pat, parts, Still.cells, blk, tr_zero]
 
-lemma cells_loaf : table.cells loaf = shape1 := rfl
+lemma cells_loaf : table.cells loaf = SL.loaf := by
+  simp [table, cellsR, pat, parts, Still.cells, loaf, tr_zero]
 
-lemma still_loaf : step shape1 = shape1 := still_all 1
+lemma still_loaf : step SL.loaf = SL.loaf := cells_loaf ▸ table.still loaf
 
-lemma shape0_eq : table.con blk 0 = (shape0 : Set (ℤ × ℤ)) := by
+lemma con_blk : table.con blk 0 = (SL.block : Set (ℤ × ℤ)) := by
   simp only [Table.con, bpos, mul_zero]
   rw [tr_zero, cells_blk]
 
-lemma shape1_eq : table.con loaf 0 = (shape1 : Set (ℤ × ℤ)) := by
+lemma con_loaf : table.con loaf 0 = (SL.loaf : Set (ℤ × ℤ)) := by
   simp only [Table.con, bpos, mul_zero]
   rw [tr_zero, cells_loaf]
 
@@ -558,22 +564,25 @@ lemma con_or_low {st : St} (hv : Valid G st) {s : table.Shape} {v : ℤ} (hf : s
   push_cast at *
   omega
 
+/-- The block's cells, at position 0. -/
+lemma block_cells_box : ∀ p ∈ SL.block, 0 ≤ p.1 ∧ p.1 ≤ 1 ∧ 0 ≤ p.2 ∧ p.2 ≤ 1 := by decide
+
 /-- **Not zero.** The train stays below row 3, where the probe cannot reach. -/
 lemma rows_ge {st : St} (hv : Valid G st) (hb : st.reg.broken = false) (hz : st.reg.val ≠ 0)
     (t : ℕ) : ∀ p ∈ table.cfgAt st.s st.n st.gs (st.τ + t), 3 ≤ p.1 := by
   refine (con_or_low G hv (fin_of_reg G hv hb) t).elim (fun h p hp => ?_) id
   rw [h] at hp
   obtain ⟨r, hr, rfl⟩ := mem_tr.mp hp
-  have := (Probe.shape0_rows r hr).1
+  have := (block_cells_box r hr).1
   simp only [bpos, Prod.fst_add]
   omega
 
 /-- **Zero.** The train has settled into block 0. -/
 lemma settled_zero {st : St} (hv : Valid G st) (hb : st.reg.broken = false) (hz : st.reg.val = 0)
-    (t : ℕ) : table.cfgAt st.s st.n st.gs (st.τ + t) = (shape0 : Set (ℤ × ℤ)) := by
+    (t : ℕ) : table.cfgAt st.s st.n st.gs (st.τ + t) = (SL.block : Set (ℤ × ℤ)) := by
   have hf := fin_of_reg G hv hb
   simp only [hz, Nat.cast_zero] at hf
-  rw [← shape0_eq]
+  rw [← con_blk]
   refine table.settled_of_final_le st.gs st.s st.n blk 0 hf 43 (by rw [tb_K]; norm_num)
     (hv.sp.2.imp fun h => by rw [tb_gap] at h; push_cast; exact h)
     (G.σL + ((G.M : ℤ) - 40) - (st.τ / 4 : ℕ))
@@ -584,7 +593,6 @@ lemma settled_zero {st : St} (hv : Valid G st) (hb : st.reg.broken = false) (hz 
 /-- The box of the block and the loaf at position 0. -/
 def obox : Set (ℤ × ℤ) := {p | -4 ≤ p.1 ∧ p.1 ≤ 1 ∧ -4 ≤ p.2 ∧ p.2 ≤ 1}
 
-lemma shape0_box : ∀ p ∈ shape0, 0 ≤ p.1 ∧ p.1 ≤ 1 ∧ 0 ≤ p.2 ∧ p.2 ≤ 1 := by decide
 
 
 /-- **Where a valid register rests.** Between and after its own reactions the
@@ -599,12 +607,12 @@ lemma idle_rows {st : St} (hv : Valid G st) (t : ℕ) :
     obtain ⟨r, hr, rfl⟩ := mem_tr.mp hp
     rcases hs with rfl | ⟨rfl, rfl⟩
     · rw [cells_blk] at hr
-      have := shape0_box r hr
+      have := block_cells_box r hr
       rcases eq_or_lt_of_le h0 with h0 | h0
       · subst h0; right; simp only [obox, Set.mem_setOf_eq, Prod.fst_add, Prod.snd_add]; omega
       · left; simp only [Prod.fst_add]; omega
     · rw [cells_loaf] at hr
-      have := (by decide : ∀ p ∈ shape1, -4 ≤ p.1 ∧ p.1 ≤ -1 ∧ -4 ≤ p.2 ∧ p.2 ≤ -1) r hr
+      have := (by decide : ∀ p ∈ SL.loaf, -4 ≤ p.1 ∧ p.1 ≤ -1 ∧ -4 ≤ p.2 ∧ p.2 ≤ -1) r hr
       right; simp only [obox, Set.mem_setOf_eq, Prod.fst_add, Prod.snd_add]; omega
   · exact fun p hp => Or.inl (h p hp)
 
@@ -638,7 +646,7 @@ theorem probe_pass_run {st : St} (hv : Valid G st) (hb : st.reg.broken = false)
     have h₁ := corridor_rows G.M hp
     simp only [Set.mem_setOf_eq] at hq; unfold Far; omega
 
-lemma hit_in (i : ℕ) : (step^[i] (Probe.probe.ship ∪ shape0) : Set (ℤ × ℤ)) ⊆ G.pbox := by
+lemma hit_in (i : ℕ) : (step^[i] (Probe.probe.ship ∪ SL.block) : Set (ℤ × ℤ)) ⊆ G.pbox := by
   intro p hp
   have hbox : ∀ q, InBox Probe.box q → q ∈ G.pbox := fun q hq => by
     have := G.hC; have := G.hσ
@@ -657,12 +665,12 @@ lemma hit_in (i : ℕ) : (step^[i] (Probe.probe.ship ∪ shape0) : Set (ℤ × �
 theorem probe_hit_run {st : St} (hv : Valid G st) (hb : st.reg.broken = false)
     (hz : st.reg.val = 0) (j : ℕ) :
     stepSet^[j] ((Probe.probe.ship : Set (ℤ × ℤ)) ∪ table.cfgAt st.s st.n st.gs st.τ) =
-      (step^[j] (Probe.probe.ship ∪ shape0) : Set (ℤ × ℤ)) := by
+      (step^[j] (Probe.probe.ship ∪ SL.block) : Set (ℤ × ℤ)) := by
   have := settled_zero G hv hb hz 0
   rw [add_zero] at this
   rw [this, ← Finset.coe_union, stepSet_iterate_coe]
 
-lemma probe_hit_end (j : ℕ) (hj : 60 ≤ j) : step^[j] (Probe.probe.ship ∪ shape0) = shape1 := by
+lemma probe_hit_end (j : ℕ) (hj : 60 ≤ j) : step^[j] (Probe.probe.ship ∪ SL.block) = SL.loaf := by
   rw [show j = (j - 60) + 60 by omega, Function.iterate_add_apply, Probe.probe_hit,
     Function.iterate_fixed still_loaf]
 
@@ -958,7 +966,7 @@ noncomputable def core : SGate 40 1 where
       · rw [probe_hit_run G hv hb hz, probe_hit_end _ (by unfold Geo.T; have := G.hC; have := G.hσ; omega)]
         simp only [next, hz, if_true, body_valid G (valid_broken G), ne_eq, not_true_eq_false,
           and_false, decide_false, out_eq, sig_one, Bool.false_eq_true, ite_false, Set.union_empty]
-        rw [brokenSt, show table.cfgAt loaf 0 [] 0 = table.con loaf 0 from rfl, shape1_eq]
+        rw [brokenSt, show table.cfgAt loaf 0 [] 0 = table.con loaf 0 from rfl, con_loaf]
       · have hv' := valid_wait G hv (T_dvd G)
         rw [probe_pass_run G hv hb hz G.T le_rfl]
         simp only [next, hz, if_false, body_valid G hv', ne_eq, not_false_eq_true, and_self,

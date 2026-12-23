@@ -14,8 +14,8 @@ constant-`true` lane. Separations use the `StaysIn` toolkit of `BoxConfinement`.
 
 /-- A port: the place, heading and phase of the LWSS that carries a `true` signal. The ship is the
     canonical `LWSSDir dir` shifted to `phase` and then run `lag` generations. Gate tiles need this
-    because their inputs need not arrive at the canonical phase: the AND tile's north input is one
-    generation ahead. -/
+    because their inputs need not arrive at the canonical phase: a fork's copy leaves two generations
+    into its period, and a mirror moves the lag by two. -/
 structure Port where
   dir   : Direction
   phase : ℤ × ℤ

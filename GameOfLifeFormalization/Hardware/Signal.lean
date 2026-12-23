@@ -22,7 +22,7 @@ lemma iterate_glide {s : GameState} {p : ℕ} {d : ℤ × ℤ} (h : step^[p] s =
 
 /-! ## The kit's clock
 
-Every tile of the kit (the AND tile as eater, the fork, the turn, the collisions) repeats after
+Every tile of the kit (the eater, the fork, the turn, the collisions) repeats after
 `Kit.period = 60` generations, and a tile answers `Kit.latency = 300` generations after its
 input arrives (five periods). An LWSS repeats every 4 generations and moves 2 cells, so a kit period is
 `Kit.ships = 15` LWSS periods and `Kit.pitch = 30` cells of travel. Their values are in the
@@ -48,8 +48,9 @@ end Kit
 set_option hygiene false in
 /-- Close a layout goal: load the linear facts of the layout parameters `G` and of the local
     indices `z`, `a`, `b`, `i`, `j`, `c` (with `h : a < b` or `h : i < j`; each `try`, so the
-    fields a layout lacks are skipped), unfold with the `layout` set (and the listed definitions),
-    split the conjunctions and finish every part by `omega` (or `rfl`/`decide`).
+    fields a layout lacks are skipped), unfold with the `layout` set (and the listed definitions)
+    and the named constants with `consts`, split the conjunctions of every remaining goal and
+    finish every part by `omega` (or `rfl`/`decide`).
     A disjunction is tried one disjunct at a time, so `omega` never case-splits a long one. -/
 syntax "layout_close" (" [" ident,* "]")? : tactic
 set_option hygiene false in
@@ -83,7 +84,7 @@ macro_rules
     try have := Answer.Geo.tab a
     try simp only [layout, $[$ls:ident],*]
     try simp only [consts] at *
-    (repeat' apply And.intro) <;> first
+    all_goals (repeat' apply And.intro) <;> first
         | ((repeat (first | (refine Or.inl ?_; omega) | refine Or.inr ?_)) <;> omega)
         | omega | rfl | decide))
 

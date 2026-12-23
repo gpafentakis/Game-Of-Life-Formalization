@@ -4,7 +4,7 @@ import GameOfLifeFormalization.Hardware.StdBlock
 /-!
 # The blocks stage: delayed standard blocks
 
-The controller runs at lag 2 and the token block at lag 1. `LGate.delay`
+The controller runs at lag 2. `LGate.delay`
 needs the input corridors clear of the bodies, so a block first gets one period of straight lanes
 (`pre`), after which its bodies start at column 70. `delayed A d` is that gate started `d ≤ 4`
 generations later; the spec is geometric, for any block.

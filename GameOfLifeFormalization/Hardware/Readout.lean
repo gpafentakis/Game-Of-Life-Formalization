@@ -8,7 +8,7 @@ a statement about one register's train: idling only raises its clock `τ`, and p
 train is its final constellation (`Register.cfgAt_done`).
 -/
 
-open LifeSet Device LGate SGate ZoneModule ZoneStage Regions ZonePath PathStage ControlStage
+open LifeSet Device LGate SGate ZoneData ZoneModule ZoneStage Regions ZonePath PathStage ControlStage
 open ZoneCore TickMachine CounterMachine Controller LoopInst Register RegisterTable
 
 namespace Readout
@@ -99,12 +99,12 @@ def P0 : Port := ⟨.east, (0, 0), 2⟩
 attribute [local irreducible] Port.ship
 
 /-- The window cell of controller lane `l`. -/
-def wc (l : ℕ) : ℤ × ℤ := (408 * (l : ℤ) + 1, 2)
+def wc (l : ℕ) : ℤ × ℤ := (kitG.P * (l : ℤ) + 1, 2)
 
 lemma far_irrefl (p : ℤ × ℤ) : ¬ Far p p := by unfold Far; omega
 
-lemma ship_rows (l : ℤ) (q : Port) (hq : q = ⟨.east, (408 * l, 0), 2⟩) (p : ℤ × ℤ) (hp : p ∈ q.ship) :
-    408 * l - 1 ≤ p.1 ∧ p.1 ≤ 408 * l + 4 ∧ 0 ≤ p.2 ∧ p.2 ≤ 9 := by
+lemma ship_rows (l : ℤ) (q : Port) (hq : q = ⟨.east, (kitG.P * l, 0), 2⟩) (p : ℤ × ℤ)
+    (hp : p ∈ q.ship) : kitG.P * l - 1 ≤ p.1 ∧ p.1 ≤ kitG.P * l + 4 ∧ 0 ≤ p.2 ∧ p.2 ≤ 9 := by
   have := ship_in_shipBox q.dir q.phase 1 q.lag (by subst hq; show 2 ≤ 4; norm_num) p (by rwa [Port.ship] at hp)
   subst hq
   simp only [ShipBox] at this
@@ -115,8 +115,8 @@ lemma lgate_ship_procs {n m : ℕ} (g : LGate n m) (i : Fin n) (q : Port) (hq : 
   g.proc (fun _ => true) 0 (Nat.zero_le _) p
     (Finset.mem_union_left _ (mem_signals.2 ⟨i, rfl, hq ▸ hp⟩))
 
-lemma wc_mem (l : ℕ) (q : Port) (hq : q = ⟨.east, (408 * (l : ℤ), 0), 2⟩) : wc l ∈ q.ship := by
-  rw [hq, show (⟨.east, (408 * (l : ℤ), 0), 2⟩ : Port) = P0.translate (408 * (l : ℤ), 0) by
+lemma wc_mem (l : ℕ) (q : Port) (hq : q = ⟨.east, (kitG.P * (l : ℤ), 0), 2⟩) : wc l ∈ q.ship := by
+  rw [hq, show (⟨.east, (kitG.P * (l : ℤ), 0), 2⟩ : Port) = P0.translate (kitG.P * (l : ℤ), 0) by
     simp [P0, Port.translate], Port.ship_translate]
   exact Finset.mem_image.2 ⟨((1 : ℤ), (2 : ℤ)), by decide +kernel, by simp [wc]; ring⟩
 
@@ -124,13 +124,14 @@ variable (G : ControlStage.Geo)
 
 attribute [local irreducible] ControlStage.T012 ControlStage.Fp
 
-lemma Fp_inp' (l : Fin (245 + G.w)) : (ControlStage.Fp G).inp l = ⟨.east, (408 * ((l : ℕ) : ℤ), 0), 2⟩ := by
+lemma Fp_inp' (l : Fin (245 + G.w)) :
+    (ControlStage.Fp G).inp l = ⟨.east, (kitG.P * ((l : ℕ) : ℤ), 0), 2⟩ := by
   rw [ControlStage.Fp_inp]
 
 lemma wc_FP (l : Fin (245 + G.w)) : InBox (ControlStage.FP G) (wc l) := by
   have hl := l.isLt
   have hl' : ((l : ℕ) : ℤ) < 245 + (G.w : ℤ) := by exact_mod_cast hl
-  simp only [InBox, ControlStage.FP, wc]
+  simp only [InBox, ControlStage.FP, wc, kitG_P_int, kitG_A₁_int, kitG_A₂_int]
   refine ⟨by omega, by omega, by omega, ?_⟩
   have := G.hxo'
   omega
@@ -192,13 +193,13 @@ theorem window (x : Fin (6 + G.w) → Bool) (s : (GlobalLoop.g G).S) (k : Fin (6
       by_cases h3 : (i : ℕ) < 3
       · rw [ι_lo G i h3, ControlStage.Fpar_inp_F] at hp
         have := ship_rows _ _ (Fp_inp' G _) _ hp
-        simp only [wc, ll] at this; push_cast at this; omega
+        simp only [wc, ll, kitG_P_int] at this; push_cast at this; omega
       by_cases h6 : (i : ℕ) < 6
       · rw [ι_mid G i (by omega) h6, Fpar_inp_T'] at hp
         exact absurd rfl (wc_not_trees G _ (lgate_ship_procs (ControlStage.T012 G) _ _ rfl hp))
       · rw [ι_hi G i (by omega), ControlStage.Fpar_inp_F] at hp
         have := ship_rows _ _ (Fp_inp' G _) _ hp
-        simp only [wc, ll] at this; push_cast at this
+        simp only [wc, ll, kitG_P_int] at this; push_cast at this
         have e : i = k := by ext; omega
         rw [← e]; exact hi
     · exact absurd h (wc_body G _ s)
@@ -346,17 +347,17 @@ def rdir : ℤ × ℤ := (3, 3)
 
 lemma ray_rest (j : ℕ) : ((3 * (j : ℤ), 3 * (j : ℤ)) : ℤ × ℤ) ∈ rest G₀ := by
   refine ⟨?_, ?_⟩
-  · simp only [Geo.strip, Set.mem_setOf_eq, dg, Register.lane, Geo.σL, G₀]; omega
+  · simp only [Geo.strip, Set.mem_setOf_eq, dg, Register.lane, Geo.σL, G₀, coreσ, coreD]; omega
   · rcases Nat.eq_zero_or_pos j with rfl | hj
     · right; simp [obox]
     · left; simp only; omega
 
-lemma shape0_00 : ((0 : ℤ), (0 : ℤ)) ∈ shape0 := by decide
+lemma block_00 : ((0 : ℤ), (0 : ℤ)) ∈ SL.block := by decide
 
-lemma diag_shape0 (t : ℤ) : ((3 * t, 3 * t) : ℤ × ℤ) ∈ shape0 ↔ t = 0 := by
+lemma diag_block (t : ℤ) : ((3 * t, 3 * t) : ℤ × ℤ) ∈ SL.block ↔ t = 0 := by
   constructor
-  · intro h; have := shape0_box _ h; simp only at this; omega
-  · rintro rfl; simpa using shape0_00
+  · intro h; have := block_cells_box _ h; simp only at this; omega
+  · rintro rfl; simpa using block_00
 
 /-- **The ray** holds the block of a settled, unbroken `R` at its value. -/
 theorem ray (c : Ctl Reg S) (a : Reg → Bool) (zs : Reg → St) (jk : LoopSem.Jk δ disp)
@@ -378,10 +379,10 @@ theorem ray (c : Ctl Reg S) (a : Reg → Bool) (zs : Reg → St) (jk : LoopSem.J
   · rintro ⟨q, hq, hqe⟩
     have h1 : q = (3 * ((j : ℤ) - (zs .R).reg.val), 3 * ((j : ℤ) - (zs .R).reg.val)) := by
       rw [Prod.ext_iff] at hqe ⊢; simp only [Prod.fst_add, Prod.snd_add] at hqe; constructor <;> linarith [hqe.1, hqe.2]
-    rw [h1, diag_shape0] at hq
+    rw [h1, diag_block] at hq
     omega
   · rintro rfl
-    exact ⟨(0, 0), shape0_00, by simp⟩
+    exact ⟨(0, 0), block_00, by simp⟩
 
 end Ray
 
@@ -402,14 +403,14 @@ lemma body_eq (zs : Reg → St) :
           ((PathStage.loopGeo (geo δ disp).toS2).bus.1.body : Set (ℤ × ℤ))) := rfl
 
 lemma core_fresh (v : ℕ) :
-    (core G₀).body (fresh v) = ((shape0.image (· + bpos (v : ℤ)) : GameState) : Set (ℤ × ℤ)) := by
+    (core G₀).body (fresh v) = ((SL.block.image (· + bpos (v : ℤ)) : GameState) : Set (ℤ × ℤ)) := by
   rw [show (core G₀).body (fresh v) = body G₀ (fresh v) from rfl, body_valid G₀ (fresh_valid v)]
   show ((tr (table.cells blk) (bpos (v : ℤ)) : GameState) : Set (ℤ × ℤ)) = _
   rw [cells_blk]; rfl
 
 lemma zcells_fresh (d : ℤ × ℤ) (v : ℕ) :
     zcells d (fresh v) = ((feed.body.image (· + d) : GameState) : Set (ℤ × ℤ)) ∪
-      ((shape0.image (· + (d + (v : ℤ) • rdir)) : GameState) : Set (ℤ × ℤ)) := by
+      ((SL.block.image (· + (d + (v : ℤ) • rdir)) : GameState) : Set (ℤ × ℤ)) := by
   rw [zcells, core_fresh, shift_union, shift_coe, shift_coe, Finset.image_image]
   congr 3
   funext q
@@ -430,8 +431,8 @@ def statics : GameState :=
 
 /-- The fixed part of the start pattern: the tiles and the registers `L` and `S` at `0`. -/
 def core₀ : GameState :=
-  statics δ disp ∪ shape0.image (· + (ZoneBank.dz (tg (geo δ disp)) 0 + (0 : ℤ) • rdir)) ∪
-    shape0.image (· + (ZoneBank.dz (tg (geo δ disp)) 2 + (0 : ℤ) • rdir))
+  statics δ disp ∪ SL.block.image (· + (ZoneBank.dz (tg (geo δ disp)) 0 + (0 : ℤ) • rdir)) ∪
+    SL.block.image (· + (ZoneBank.dz (tg (geo δ disp)) 2 + (0 : ℤ) • rdir))
 
 /-- The junk at the start. -/
 def j₀ : LoopSem.Jk δ disp := fun _ => false
@@ -443,7 +444,7 @@ def hd (s : S) : GameState := signals (loop δ disp).inp (LoopSem.sx δ disp (.r
 theorem init (s : S) (v : ℕ) :
     sig (loop δ disp).inp (LoopSem.sx δ disp (.run s) (fun _ => false) (j₀ δ disp)) ∪
         (loop δ disp).body (LoopSem.sst δ disp (zs₀ v)) =
-      ((core₀ δ disp ∪ hd δ disp s ∪ shape0.image (· + (zR δ disp + (v : ℤ) • rdir)) : GameState) :
+      ((core₀ δ disp ∪ hd δ disp s ∪ SL.block.image (· + (zR δ disp + (v : ℤ) • rdir)) : GameState) :
         Set (ℤ × ℤ)) := by
   rw [body_eq]
   simp only [zs₀, show (Reg.L = Reg.R) = False by simp, show (Reg.S = Reg.R) = False by simp,

@@ -11,9 +11,6 @@ chain of gates), and `StaysIn s bs N`: every generation of `s` up to `N` lies in
 (union, splitting, time and box monotonicity).
 -/
 
-/-- The turn's body (its phases stay in `TurnGate_box`, `Primitives.turnBody_cert`). -/
-tile_file TurnGate "bits/TurnGate.txt"
-
 def BoundingBox.translate (b : BoundingBox) (d : ℤ × ℤ) : BoundingBox :=
   ⟨b.xMin + d.1, b.xMax + d.1, b.yMin + d.2, b.yMax + d.2⟩
 
@@ -59,7 +56,7 @@ def BoxSep (b1 b2 : BoundingBox) : Prop :=
   b1.xMax + 2 < b2.xMin ∨ b2.xMax + 2 < b1.xMin ∨ b1.yMax + 2 < b2.yMin ∨ b2.yMax + 2 < b1.yMin
 
 /-- `p` lies in the closed box `b`. Unfolds (by `rfl`) to the four inequalities
-    used in the `Gate` fields. -/
+    used in the `LGate` fields. -/
 def InBox (b : BoundingBox) (p : ℤ × ℤ) : Prop :=
   b.xMin ≤ p.1 ∧ p.1 ≤ b.xMax ∧ b.yMin ≤ p.2 ∧ p.2 ≤ b.yMax
 

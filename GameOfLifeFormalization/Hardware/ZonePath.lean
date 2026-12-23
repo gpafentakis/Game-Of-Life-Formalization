@@ -9,21 +9,22 @@ noncomputable section
 
 `zonePath = (fan ;; mid) ;; ret`: the fan carries 42 gated outputs, 3 tokens and 3 returns to the
 zones, the zones answer at lag 2, the ret stage carries answers and returns back. This file proves
-the ports meet (`fan_meets_mid`, `mid_meets_ret`) and the stages keep apart, each stage given by coarse boxes and
-exact bodies (`fanHull`, `fanT`, `retT`, `retHull`), a zone by its hulls (`Regions`).
+the ports meet (`fan_meets_mid`, `mid_meets_ret`) and the stages keep apart, each stage given by
+coarse boxes and exact bodies (`fanHull`, `fanT`, `retT`, `retHull`), a zone by its hulls
+(`Regions`).
 -/
 
 set_option linter.unusedVariables false
 
 namespace ZonePath
 
-open LifeSet Device LGate SGate ZoneModule ZoneStage Regions OddTree.Geo Loop ZoneBank
+open LifeSet Device LGate SGate ZoneData ZoneModule ZoneStage Regions OddTree.Geo Loop ZoneBank
 
-/-- **The zone's inputs**: gated input `j` on row `408 gm j + gatedRow`, the token on row
-    `−5520`, all at the zone's west edge. -/
+/-- **The zone's inputs**: gated input `j` on row `P gm j + gatedRow` at the zone's west edge,
+    the token on its row, three columns further west. -/
 lemma inPort_eq : ∀ j : Fin 15, inPort j = if (j : ℕ) < 14
-    then ⟨.east, (408 * (Fan.gm j : ℤ) + Frame.gatedRow, -Frame.zoneReach), 2⟩
-    else ⟨.east, (-5520, -Frame.zoneReach), 1⟩ := by
+    then ⟨.east, (kitG.P * (Fan.gm j : ℤ) + Frame.gatedRow, -Frame.zoneReach), 2⟩
+    else ⟨.east, (ZoneData.tokRow, -Frame.zoneReach - 3), 2⟩ := by
   decide +kernel
 
 variable (G : TokenReturn.Geo)
@@ -49,7 +50,7 @@ lemma mid_out (i : Fin 6) : (mid G).out i =
     (tmBus G).1.out i = _
   simp only [Fin.append_val, Fin.fin_one_eq_zero, (tmBus G).2.out,
     show ∀ z, (Zz G z).out 0 = (G₀.out 0).translate (dz G z) from fun _ => rfl]
-  split_ifs <;> first | omega | rfl | (congr 2 <;> ext <;> simp <;> omega)
+  split_ifs <;> first | omega | (congr 2 <;> ext <;> simp <;> omega)
 
 /-- **The fan.** -/
 noncomputable def fanS : SGate 48 48 :=
@@ -60,7 +61,7 @@ noncomputable def fanS : SGate 48 48 :=
 noncomputable def retS : SGate 6 6 :=
   SGate.ofLGate (ReturnBus.bus G).1 (ReturnBus.bus G).2.period (by
     rw [(ReturnBus.bus G).2.latency, ReturnBus.L]
-    obtain ⟨t, ht⟩ := G.hLg; obtain ⟨u, hu⟩ := G.hxo; exact ⟨9110 + u + t, by (simp only [consts] at *; omega)⟩)
+    obtain ⟨t, ht⟩ := G.hLg; obtain ⟨u, hu⟩ := G.hxo; exact ⟨Answer.retLatency / 60 + u + t, by (simp only [consts] at *; omega)⟩)
 
 
 /-- **The fan meets the zones.** -/
@@ -74,7 +75,7 @@ lemma fan_meets_mid : (fanS G).out = (mid G).inp := by
     · rw [if_pos h', if_pos h']
       layout_close [Fan.gated, Piece.ray_out, dz, Fan.Geo.base, Fan.gm]
     · erw [if_neg h', if_neg h', (Fan.tokSpec _ _).out]
-      layout_close [dz, Fan.Geo.tau, Fan.Geo.zz]
+      layout_close [dz, Fan.Geo.tau]
   · rw [dif_neg h, dif_neg h]
     layout_close [Fan.tret, tm, Piece.ray_out, Piece.ray_inp]
 
@@ -86,13 +87,14 @@ lemma mid_meets_ret : (mid G).out = (retS G).inp := by
   by_cases h : (i : ℕ) < 3
   · erw [dif_pos h, dif_pos h, ((ReturnBus.A G).laneSpec _).inp,
       (by decide +kernel : G₀.out 0 = ⟨.east, (Frame.zoneOutRow, Frame.zoneOutCol), 2⟩)]
-    layout_close [dz, Answer.Geo.orow, Answer.Geo.ocol, Answer.Geo.zz, ReturnBus.A]
+    layout_close [dz, Answer.Geo.orow, Answer.Geo.ocol, ReturnBus.A]
   · erw [dif_neg h, dif_neg h, (TokenReturn.Geo.laneSpec _ _).inp]
-    layout_close [tm, Piece.ray_out, Bz, TokenReturn.Geo.T0, TokenReturn.Geo.zz, OddTree.Geo.zz]
+    layout_close [tm, Piece.ray_out, Bz, TokenReturn.Geo.T0]
 
 /-- Zone `z`'s gated rays. -/
 def GR (z : Fin 3) : BoundingBox :=
-  ⟨2039 + Frame.zonePitch * ((z : ℕ) : ℤ), 7348 + Frame.zonePitch * ((z : ℕ) : ℤ), G.xo, G.xo + G.Lg + 11⟩
+  ⟨Frame.zoneRow + Frame.gatedRow - 1 + Frame.zonePitch * ((z : ℕ) : ℤ),
+    Frame.zoneRow + 276 + Frame.zonePitch * ((z : ℕ) : ℤ), G.xo, G.xo + G.Lg + 11⟩
 
 /-- The fan's work, coarsely: the gated rays of each zone, the tokens' and the token returns'
     own envelopes (the trees of the first stage pass between them). -/
@@ -175,9 +177,9 @@ lemma farT_of_farP {b : BoundingBox} (h : FarP b) : FarT b :=
   ⟨BoxSep.of_sub (sub_refl b) HT_sub h.1, Or.inl h.2.1⟩
 
 attribute [layout] fanHull GR Fan.tokE Fan.tret TokenReturn.Geo.U TokenReturn.Geo.T0 dz Fan.Geo.kT Fan.Geo.tau
-  Fan.Geo.zz TokenReturn.Geo.tiles TokenReturn.Geo.coarse Answer.Geo.coarse ReturnBus.A tmE LGate.Piece.turnA_T
+  TokenReturn.Geo.tiles TokenReturn.Geo.coarse Answer.Geo.coarse ReturnBus.A tmE LGate.Piece.turnA_T
   Fin.val_zero Fin.val_one Fin.val_two mul_one sub_zero Answer.Geo.orow Answer.Geo.ocol
-  Answer.Geo.topIn Answer.Geo.xvIn Answer.Geo.csIn Answer.Geo.ρ Answer.Geo.zz Answer.Geo.a2
+  Answer.Geo.r₁ Answer.Geo.r₂ Answer.Geo.xv Answer.Geo.cs Answer.Geo.ρ
 
 /-- A property of every box of three families. -/
 lemma forall_fin3 {P : BoundingBox → Prop} {f : Fin 3 → List BoundingBox}

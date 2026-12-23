@@ -8,12 +8,13 @@ import Mathlib.Algebra.EuclideanDomain.Int
 
 A one-lane route is a rectilinear polyline: a start port, corners (a turn type `t` and the vertex
 `V` where its lines meet), an end port. **Every polyline with even legs and enough clearance is a
-route** (`route_exists`, by induction from the end, `suffix_exists`): each turn's delay is the
-unique `a ∈ [0, 14]` making the next wire `0 mod 30` and is never named; the latency `60 + 2 base₀ +
-sufLat` is a closed formula in the vertices; the only closing condition is that the legs sum to `0
-mod 30`; bodies lie in the vertices' tiles (`tiles`), work in their work boxes and segments
-(`workL`), and clearance is a list of box separations (`OK`). `laneSpec` and `LaneSpec.delay`
-package it.
+route** (`route_exists`, by induction from the end, `suffix_exists`). A turn moves its ship two
+generations within the period, so the legs alternate between two lags (`lg`), and each turn runs
+`lg` generations late; on top of that, its delay is the unique `4a`, `a ∈ [0, 14]`, making the next
+wire `0 mod 30`, and is never named. The latency `60 + 2 base₀ + sufLat` is a closed formula in the
+vertices; the only closing condition is that the legs sum to `0 mod 30`; bodies lie in the
+vertices' tiles (`tiles`), work in their work boxes and segments (`workL`), and clearance is a list
+of box separations (`OK`). `laneSpec` and `LaneSpec.delay` package it.
 -/
 
 namespace Loop
@@ -131,33 +132,41 @@ def off (t : Turn) : ℤ × ℤ :=
 /-- The translation that puts the tile of `s` on its vertex. -/
 def Leg.T (s : Leg) : ℤ × ℤ := s.V - off s.t
 
-/-- The input port of the placed turn with delay `a`. -/
-def Leg.inP (s : Leg) (a : ℕ) : Port := ((turnIn s.t).advance a).translate s.T
-/-- The output port of the placed turn with delay `a`. -/
-def Leg.outP (s : Leg) (a : ℕ) : Port := ((turnOut s.t).advance a).translate s.T
+/-- The input port of the placed turn with delay `k`. -/
+def Leg.inP (s : Leg) (k : ℕ) : Port := ((turnIn s.t).later k).translate s.T
+/-- The output port of the placed turn with delay `k`. -/
+def Leg.outP (s : Leg) (k : ℕ) : Port := ((turnOut s.t).later k).translate s.T
 
-/-- The bodies of the placed turn, every delay `a < 15`. -/
-def Leg.tile (s : Leg) : BoundingBox := (turnT s.t).translate s.T
-/-- The work of the placed turn, every delay `a < 15`. -/
-def Leg.work (s : Leg) : BoundingBox := (turnP s.t).translate s.T
+/-- The bodies of the placed turn, every delay `k < 60`. -/
+def Leg.tile (s : Leg) : List BoundingBox := (turnT s.t).map (·.translate s.T)
+/-- The work of the placed turn, every delay `k < 60`. -/
+def Leg.work (s : Leg) : List BoundingBox := (turnP s.t).map (·.translate s.T)
 
-/-- The placed turn with delay `a`. -/
-def Leg.piece (s : Leg) (a : ℕ) (ha : a < Kit.ships) : Piece := (turnA s.t a ha).translate s.T
+/-- The placed turn with delay `k`. -/
+def Leg.piece (s : Leg) (k : ℕ) (hk : k < Kit.period) : Piece := (turnA s.t k hk).translate s.T
 
-lemma Leg.piece_inp (s : Leg) (a ha) : (s.piece a ha).g.inp 0 = s.inP a := by
+lemma Leg.piece_inp (s : Leg) (k hk) : (s.piece k hk).g.inp 0 = s.inP k := by
   simp only [Leg.piece, Piece.translate_g, LGate.translate_inp, turnA_inp, Leg.inP]
-lemma Leg.piece_out (s : Leg) (a ha) : (s.piece a ha).g.out 0 = s.outP a := by
+lemma Leg.piece_out (s : Leg) (k hk) : (s.piece k hk).g.out 0 = s.outP k := by
   simp only [Leg.piece, Piece.translate_g, LGate.translate_out, turnA_out, Leg.outP]
-lemma Leg.piece_latency (s : Leg) (a ha) : (s.piece a ha).g.latency = Kit.latency := turnA_latency _ _ _
+lemma Leg.piece_latency (s : Leg) (k hk) : (s.piece k hk).g.latency = turnLatency :=
+  turnA_latency _ _ _
 
-lemma Leg.outP_advance (s : Leg) (a : ℕ) : s.outP a = (s.outP 0).advance a := by
-  simp only [Leg.outP, Port.translate, Port.advance, Nat.cast_zero, zero_smul, add_zero,
-    Port.mk.injEq, true_and, and_true]
+/-- `4a` more generations are `a` more periods. -/
+lemma later_add_advance (p : Port) (k a : ℕ) : p.later (k + 4 * a) = (p.later k).advance a := by
+  obtain ⟨d, x, l⟩ := p
+  simp only [Port.later, Port.advance, Port.mk.injEq, true_and]
+  refine ⟨?_, by omega⟩
+  rw [show (l + (k + 4 * a)) / 4 = (l + k) / 4 + a by omega, Nat.cast_add, add_smul, add_assoc]
+
+lemma Leg.outP_advance (s : Leg) (k a : ℕ) : s.outP (k + 4 * a) = (s.outP k).advance a := by
+  simp only [Leg.outP, later_add_advance, Port.translate, Port.advance, Port.mk.injEq, true_and,
+    and_true]
   abel
 
-lemma Leg.inP_advance (s : Leg) (a : ℕ) : s.inP a = (s.inP 0).advance a := by
-  simp only [Leg.inP, Port.translate, Port.advance, Nat.cast_zero, zero_smul, add_zero,
-    Port.mk.injEq, true_and, and_true]
+lemma Leg.inP_advance (s : Leg) (k a : ℕ) : s.inP (k + 4 * a) = (s.inP k).advance a := by
+  simp only [Leg.inP, later_add_advance, Port.translate, Port.advance, Port.mk.injEq, true_and,
+    and_true]
   abel
 
 /-- The usual tail: a ray of 15 periods from `F` (to `F.advance 15`). -/
@@ -171,25 +180,34 @@ def ray (F : Port) : Piece := Piece.ray F 15 le_rfl (dvd_refl Kit.ships)
 
 variable (E : Piece)
 
-/-- What follows a corner at delay 0: the next corner's input, or the tail's input. -/
+/-- The lag of the lane entering a suffix: the tail's, moved two generations by every turn. -/
+def lg : List Leg → ℕ
+  | [] => (E.g.inp 0).lag % 4
+  | _ :: r => (lg r + 2) % 4
+
+lemma lg_lt (l : List Leg) : lg E l < 4 := by cases l <;> simp only [lg] <;> omega
+
+/-- What follows a corner at delay `lg`: the next corner's input, or the tail's input. -/
 def nxt0 : List Leg → Port
   | [] => E.g.inp 0
-  | s :: _ => s.inP 0
+  | s :: r => s.inP (lg E (s :: r))
 
-/-- The leg after corner `s`: from its output (delay 0) to what follows (delay 0), in cells. -/
-def base (s : Leg) (r : List Leg) : ℤ := alg (nxt0 E r) - alg (s.outP 0)
+/-- The leg after corner `s`: from its output (delay `lg`) to what follows, in cells. -/
+def base (s : Leg) (r : List Leg) : ℤ := alg (nxt0 E r) - alg (s.outP (lg E (s :: r)))
 
 /-- The input of the route of a suffix (its first turn at its delay). -/
 def sufIn : List Leg → Port
   | [] => E.g.inp 0
-  | s :: r => s.inP ((((alg (sufIn r) - alg (s.outP 0)) / 2) % 15).toNat)
+  | s :: r => s.inP (lg E (s :: r) +
+      4 * (((alg (sufIn r) - alg (s.outP (lg E (s :: r)))) / 2) % 15).toNat)
 
-/-- The delay of the first turn of a suffix (0 for the bare tail). -/
+/-- The delay of the first turn of a suffix, in periods past `lg` (0 for the bare tail). -/
 def fd : List Leg → ℕ
   | [] => 0
-  | s :: r => (((alg (sufIn E r) - alg (s.outP 0)) / 2) % 15).toNat
+  | s :: r => (((alg (sufIn E r) - alg (s.outP (lg E (s :: r)))) / 2) % 15).toNat
 
-lemma sufIn_cons (s : Leg) (r : List Leg) : sufIn E (s :: r) = s.inP (fd E (s :: r)) := rfl
+lemma sufIn_cons (s : Leg) (r : List Leg) :
+    sufIn E (s :: r) = s.inP (lg E (s :: r) + 4 * fd E (s :: r)) := rfl
 
 /-- The slack of a segment box: the most the next corner's delay can be (none at the tail). -/
 def sl : List Leg → ℕ
@@ -199,46 +217,50 @@ def sl : List Leg → ℕ
 /-- The segment box of the leg after corner `s`: from its output at delay 0 past the next
     input at any delay, so it holds that leg's wire, whatever the delays. -/
 def seg (s : Leg) (r : List Leg) : BoundingBox :=
-  (s.outP 0).corridor ((base E s r / 2).toNat + sl r)
+  (s.outP (lg E (s :: r))).corridor ((base E s r / 2).toNat + sl r)
 
 /-- The bodies of a suffix: the corner tiles and the tail's bodies. -/
 def tiles : List Leg → List BoundingBox
   | [] => E.T
-  | s :: r => s.tile :: tiles r
+  | s :: r => s.tile ++ tiles r
 
 /-- The work of a suffix. -/
 def workL : List Leg → List BoundingBox
   | [] => E.T ++ E.P
-  | s :: r => s.work :: s.tile :: seg E s r :: workL r
+  | s :: r => s.work ++ s.tile ++ seg E s r :: workL r
 
 /-- The latency of a suffix, delays removed. -/
 def sufLat : List Leg → ℤ
   | [] => E.g.latency
-  | s :: r => Kit.latency + 2 * base E s r + sufLat r
+  | s :: r => turnLatency + 2 * base E s r + sufLat r
 
 /-- The legs of a suffix, summed. -/
 def sumBase : List Leg → ℤ
   | [] => 0
   | s :: r => base E s r + sumBase r
 
-/-- **Clearance of a suffix.** Each corner's leg is even and at least 30 cells long, lies on
-    the lines of its neighbours, and its tile, work and segment boxes are clear of everything
-    after it. -/
+/-- **Clearance of a corner** `s` before the rest `r`: its leg is even and at least 30 cells
+    long and lies on the lines of its neighbours, and its tile, work and segment boxes are clear
+    of everything after it. -/
+def Cond (s : Leg) (r : List Leg) : Prop :=
+  (s.outP (lg E (s :: r))).dir = (nxt0 E r).dir ∧
+    (s.outP (lg E (s :: r))).lag = (nxt0 E r).lag ∧
+    lat (s.outP (lg E (s :: r))) = lat (nxt0 E r) ∧ 2 ∣ base E s r ∧ Kit.pitch ≤ base E s r ∧
+    BoxesSep s.tile (tiles E r) ∧ BoxesSep s.work (tiles E r) ∧
+    BoxesSep s.tile (workL E r) ∧
+    BoxesSep s.tile [seg E s r] ∧ BoxesSep [seg E s r] (tiles E r)
+
+/-- **Clearance of a suffix**: every corner is clear of what follows it. -/
 def OK : List Leg → Prop
   | [] => True
-  | s :: r =>
-    (s.outP 0).dir = (nxt0 E r).dir ∧ (nxt0 E r).lag = 0 ∧ (s.outP 0).lag = 0 ∧
-    lat (s.outP 0) = lat (nxt0 E r) ∧ 2 ∣ base E s r ∧ Kit.pitch ≤ base E s r ∧
-    BoxesSep [s.tile] (tiles E r) ∧ BoxesSep [s.work] (tiles E r) ∧
-    BoxesSep [s.tile] (workL E r) ∧
-    BoxesSep [s.tile] [seg E s r] ∧ BoxesSep [seg E s r] (tiles E r) ∧ OK r
+  | s :: r => Cond E s r ∧ OK r
 
 lemma tiles_workL : ∀ l : List Leg, Covered (tiles E l) (workL E l)
   | [] => fun b hb => ⟨b, List.mem_append_left _ hb, subr _⟩
   | s :: r => by
     intro b hb
-    rcases List.mem_cons.mp hb with rfl | hb
-    · exact ⟨_, by simp [workL], subr _⟩
+    rcases List.mem_append.mp hb with hb | hb
+    · exact ⟨_, by simp [workL, hb], subr _⟩
     · obtain ⟨e, he, hs⟩ := tiles_workL r b hb
       exact ⟨e, by simp [workL, he], hs⟩
 
@@ -266,9 +288,9 @@ lemma fd_le_sl (l : List Leg) : fd E l ≤ sl l := by
 lemma fd_mod : ∀ l : List Leg, OK E l → (2 * (fd E l : ℤ)) % Kit.pitch = sumBase E l % Kit.pitch
   | [], _ => by simp [fd, sumBase]
   | s :: r, h => by
-    have ih := fd_mod r h.2.2.2.2.2.2.2.2.2.2.2
-    have he := h.2.2.2.2.1
-    have hb : alg (sufIn E r) - alg (s.outP 0) = base E s r + 2 * fd E r := by
+    have ih := fd_mod r h.2
+    have he := h.1.2.2.2.1
+    have hb : alg (sufIn E r) - alg (s.outP (lg E (s :: r))) = base E s r + 2 * fd E r := by
       rw [alg_sufIn]; unfold base; ring
     simp only [fd, sumBase]
     rw [hb]
@@ -305,36 +327,39 @@ lemma join (c b : Piece) {p q : Port} (hp : c.g.out 0 = p) (hq : b.g.inp 0 = q)
   · obtain ⟨e, he, hs⟩ := hbP x h; exact ⟨e, by simp [he], hs⟩
 
 /-- **The route of a suffix exists**, entered at `sufIn`, leaving where the tail leaves. -/
-theorem suffix_exists (hE : (E.g.inp 0).lag = 0) : ∀ l : List Leg, OK E l →
+theorem suffix_exists : ∀ l : List Leg, OK E l →
     ∃ b : Piece, b.g.inp 0 = sufIn E l ∧ b.g.out 0 = E.g.out 0 ∧
       (b.g.latency : ℤ) + 4 * fd E l = sufLat E l ∧ Covered b.T (tiles E l) ∧
       Covered b.P (workL E l)
   | [], _ => ⟨E, rfl, rfl, by simp [fd, sufLat], Covered.refl _,
       fun b hb => ⟨b, List.mem_append_right _ hb, subr _⟩⟩
   | s :: r, h => by
-    obtain ⟨hd, hlag, hlag', hlat, he, h30, hTT, hPT, hTP, hTS, hST, hr⟩ := h
-    obtain ⟨b, hbi, hbo, hbl, hbT, hbP⟩ := suffix_exists hE r hr
-    have hb : alg (sufIn E r) - alg (s.outP 0) = base E s r + 2 * fd E r := by
+    obtain ⟨⟨hd, hlag, hlat, he, h30, hTT, hPT, hTP, hTS, hST⟩, hr⟩ := h
+    obtain ⟨b, hbi, hbo, hbl, hbT, hbP⟩ := suffix_exists r hr
+    have hb : alg (sufIn E r) - alg (s.outP (lg E (s :: r))) = base E s r + 2 * fd E r := by
       rw [alg_sufIn]; unfold base; ring
     have hamod : fd E (s :: r) = (((base E s r + 2 * fd E r) / 2) % 15).toNat := by
-      show (((alg (sufIn E r) - alg (s.outP 0)) / 2) % 15).toNat = _
+      show (((alg (sufIn E r) - alg (s.outP (lg E (s :: r)))) / 2) % 15).toNat = _
       rw [hb]
     have ha : fd E (s :: r) < 15 := fd_lt E _
     have hfr := fd_lt E r
     have hsl := fd_le_sl E r
+    have hl4 := lg_lt E (s :: r)
     generalize hga : fd E (s :: r) = a at hamod ha
-    have hwa : alg (sufIn E r) - alg (s.outP a) = base E s r + 2 * fd E r - 2 * a := by
+    generalize hgl : lg E (s :: r) = ℓ at hl4 hd hlag hlat hb
+    have hwa : alg (sufIn E r) - alg (s.outP (ℓ + 4 * a)) = base E s r + 2 * fd E r - 2 * a := by
       rw [Leg.outP_advance, alg_advance]; linarith
     obtain ⟨k, hk⟩ := he
-    obtain ⟨d, hdi, hdo, hdl, hdT, hdP⟩ := join (s.piece a ha) b (Leg.piece_out ..) hbi
+    obtain ⟨d, hdi, hdo, hdl, hdT, hdP⟩ := join (s.piece (ℓ + 4 * a) (by simp only [consts]; omega)) b
+      (Leg.piece_out ..) hbi
       (by rw [Leg.outP_advance, advance_dir, hd, sufIn_eq, advance_dir])
-      (by rw [Leg.outP_advance, advance_lag, hlag', sufIn_eq, advance_lag, hlag])
+      (by rw [Leg.outP_advance, advance_lag, hlag, sufIn_eq, advance_lag])
       (by rw [Leg.outP_advance, lat_advance, hlat, sufIn_eq, lat_advance])
       (by rw [hwa]; exact ⟨(base E s r + 2 * fd E r - 2 * a) / 30, by omega⟩)
       (by rw [hwa]; (simp only [consts] at *; omega)) (S := seg E s r)
-      (by rw [hwa, seg, Leg.outP_advance]; apply corridor_advance_sub; omega)
+      (by rw [hwa, seg, hgl, Leg.outP_advance]; apply corridor_advance_sub; omega)
       hbT hbP (tiles_workL E r) hTT hPT hTP hTS hST
-    refine ⟨d, by rw [hdi, Leg.piece_inp, sufIn_cons, hga], by rw [hdo, hbo], ?_, hdT, hdP⟩
+    refine ⟨d, by rw [hdi, Leg.piece_inp, sufIn_cons, hga, hgl], by rw [hdo, hbo], ?_, hdT, hdP⟩
     rw [hdl, Leg.piece_latency, hwa]; simp only [sufLat]; omega
 
 /-- The first leg: from the end of the start ray (15 periods from `p`) to the first corner. -/
@@ -346,7 +371,7 @@ def seg₀ (p : Port) (l : List Leg) : BoundingBox :=
 
 /-- **The start of a route.** -/
 def Start (p : Port) (l : List Leg) : Prop :=
-  p.dir = (nxt0 E l).dir ∧ p.lag = 0 ∧ (nxt0 E l).lag = 0 ∧ lat p = lat (nxt0 E l) ∧
+  p.dir = (nxt0 E l).dir ∧ p.lag = (nxt0 E l).lag ∧ lat p = lat (nxt0 E l) ∧
     Kit.pitch ≤ base₀ E p l ∧ (base₀ E p l + sumBase E l) % Kit.pitch = 0 ∧
     BoxesSep [p.corridor Kit.ships] (tiles E l) ∧ BoxesSep [seg₀ E p l] (tiles E l)
 
@@ -361,17 +386,17 @@ def Spec (p : Port) (l : List Leg) (b : Piece) : Prop :=
     Covered b.P (p.corridor Kit.ships :: seg₀ E p l :: workL E l)
 
 /-- **Every clear polyline is a route.** -/
-theorem route_exists (p : Port) (l : List Leg) (hE : (E.g.inp 0).lag = 0) (hs : Start E p l)
-    (hl : OK E l) : ∃ b : Piece, Spec E p l b := by
-  obtain ⟨hd, hlag, hlag0, hlat, h30, hmod, hcT, hsT⟩ := hs
-  obtain ⟨b, hbi, hbo, hbl, hbT, hbP⟩ := suffix_exists E hE l hl
+theorem route_exists (p : Port) (l : List Leg) (hs : Start E p l) (hl : OK E l) :
+    ∃ b : Piece, Spec E p l b := by
+  obtain ⟨hd, hlag, hlat, h30, hmod, hcT, hsT⟩ := hs
+  obtain ⟨b, hbi, hbo, hbl, hbT, hbP⟩ := suffix_exists E l hl
   have hfm := fd_mod E l hl
   have hfl := fd_le_sl E l
   have hwa : alg (sufIn E l) - alg (p.advance Kit.ships) = base₀ E p l + 2 * fd E l := by
     rw [alg_sufIn]; unfold base₀; ring
   obtain ⟨d, hdi, hdo, hdl, hdT, hdP⟩ := join (Piece.ray p Kit.ships le_rfl (dvd_refl _)) b
     (Piece.ray_out ..) hbi (by rw [advance_dir, hd, sufIn_eq, advance_dir])
-    (by rw [advance_lag, hlag, sufIn_eq, advance_lag, hlag0])
+    (by rw [advance_lag, hlag, sufIn_eq, advance_lag])
     (by rw [lat_advance, hlat, sufIn_eq, lat_advance])
     (by rw [hwa]; exact ⟨(base₀ E p l + 2 * fd E l) / 30, by (simp only [consts] at *; omega)⟩)
     (by rw [hwa]; (simp only [consts] at *; omega)) (S := seg₀ E p l)
@@ -404,12 +429,11 @@ lemma Sub.translate {b e : BoundingBox} (h : b.Sub e) (d : ℤ × ℤ) :
 /-- **A clear polyline is a lane**: the route of the polyline theorem meets any spec whose
     out port and latency are the route's and whose regions cover its tiles and work. -/
 theorem laneSpec (p : Port) (l : List Leg) {q : Port} {L : ℕ} {RT RP : List BoundingBox}
-    (hP : Covered (work E p l) RP) (hE : (E.g.inp 0).lag = 0 := by rfl)
-    (hs : Start E p l := by layout_close) (hl : OK E l := by layout_close)
+    (hP : Covered (work E p l) RP) (hs : Start E p l := by layout_close) (hl : OK E l := by layout_close)
     (hq : E.g.out 0 = q := by layout_close) (hL : 60 + 2 * base₀ E p l + sufLat E l = L := by
       layout_close) (hT : Covered (tiles E l) RT := by exact Covered.refl _) :
     LaneSpec p q L RT RP := by
-  obtain ⟨b, hi, ho, hb, bT, bP⟩ := route_exists E p l hE hs hl
+  obtain ⟨b, hi, ho, hb, bT, bP⟩ := route_exists E p l hs hl
   exact ⟨b, hi, ho.trans hq, by omega, bT.trans hT, bP.trans hP⟩
 
 /-- A delayed piece's work: its work, its bodies and its out corridor. -/
@@ -449,7 +473,7 @@ theorem _root_.LaneSpec.delay {p q : Port} {L : ℕ} {RT RP : List BoundingBox}
 
 end Polyline
 
-attribute [layout] Polyline.OK Polyline.Start Polyline.nxt0 Polyline.base Polyline.base₀
+attribute [layout] Polyline.OK Polyline.Cond Polyline.Start Polyline.lg Polyline.nxt0 Polyline.base Polyline.base₀
   Polyline.seg Polyline.seg₀ Polyline.sl Polyline.work Polyline.tiles Polyline.workL
   Polyline.sumBase Polyline.sufLat Polyline.lat Polyline.ray_inp Polyline.ray_out Polyline.ray_T
   Polyline.ray_P Polyline.ray_latency Polyline.alg Polyline.Leg.inP Polyline.Leg.outP
@@ -460,3 +484,6 @@ attribute [layout] Polyline.OK Polyline.Start Polyline.nxt0 Polyline.base Polyli
 
 attribute [layout] LGate.Covered List.forall_mem_append Loop.ex_cons or_false
   BoundingBox.Sub
+
+-- The lags of a route are literals: reduce their sums, quotients and residues.
+attribute [layout] Nat.reduceMod Nat.reduceAdd Nat.reduceDiv

@@ -5,10 +5,10 @@ noncomputable section
 /-!
 # The global loop
 
-`g = ControlStage ;; PathStage`: the controller and token trees, then the zone path beside the looped lanes, with
-`g.out = g.inp` (`loop_closes`, `stage_meet`). Across the stages only bodies need clearance from the other
-stage's work, so each side is given by exact tiles (`B1`, `fanT`, `retT`, `loopT`) and coarse work
-(`W1`, `fanHull`, `retHull`, `tmE`, `loopHull`, the zone hulls).
+`g = ControlStage ;; PathStage`: the controller and token trees, then the zone path beside the
+looped lanes, with `g.out = g.inp` (`loop_closes`, `stage_meet`). Across the stages only bodies need
+clearance from the other stage's work, so each side is given by exact tiles (`B1`, `fanT`, `retT`,
+`loopT`) and coarse work (`W1`, `fanHull`, `retHull`, `tmE`, `loopHull`, the zone hulls).
 -/
 
 set_option linter.unusedVariables false
@@ -78,8 +78,14 @@ lemma procs_far_tight : FarSets (ControlStage.stage G).procs (PathStage.stage G.
   · exact far_mid_tight (tg G) fun z => forall3 (f := OddTree.coarse (tg G)) (by layout_close) fun c => by layout_close
   · exact farSets_boxes (sepW1 G (sep_retT (tg G) (fun a => by layout_close) (fun a => by layout_close))
       fun c => sep_retT (tg G) (fun a => by layout_close) (fun a => by layout_close))
-  · exact farSets_boxes (sepW1 G (sep_loopT G fun i => by (refine Polyline.sep_of_cov ((loopGeo G.toS2).lane_T_tiles i) ?_; layout_close))
-      fun c => sep_loopT G fun i => by (refine Polyline.sep_of_cov ((loopGeo G.toS2).lane_T_tiles i) ?_; layout_close))
+  · exact farSets_boxes (sepW1 G (sep_loopT G fun i => by
+        refine Polyline.sep_of_cov ((loopGeo G.toS2).lane_T_tiles i) ?_
+        simp only [PathStage.loopGeo, kitG_P_int]
+        layout_close)
+      fun c => sep_loopT G fun i => by
+        refine Polyline.sep_of_cov ((loopGeo G.toS2).lane_T_tiles i) ?_
+        simp only [PathStage.loopGeo, kitG_P_int]
+        layout_close)
 
 lemma tight_far_procs : FarSets (ControlStage.stage G).tight (PathStage.stage G.toS2).procs := by
   refine FarSets.mono ?_ (Regions.boxSet_mono (Covered.append (Fp_tight G).left (T012_tight G).right))
@@ -140,7 +146,7 @@ lemma stage_return : (PathStage.stage G.toS2).out = (ControlStage.stage G).inp :
     unfold ReturnBus.lane
     by_cases h3 : (k : ℕ) < 3
     · erw [dif_pos h3, (Answer.Geo.laneSpec _ _).out, ι_lo G k h3, Fpar_inp_F, Fp_inp]
-      layout_close [Answer.Geo.ρ, Answer.Geo.zz]
+      layout_close [Answer.Geo.ρ]
     · erw [dif_neg h3, (TokenReturn.Geo.laneSpec _ _).out, ι_mid G k (by omega) h, Fpar_inp_T, OddTree.tree_inp]
   · rw [dif_neg h, loopS_out, ι_hi G k (by omega), Fpar_inp_F, Fp_inp]
     simp only [Loop.Geo.ρ, loopGeo, Port.mk.injEq, Prod.mk.injEq, true_and, and_true]

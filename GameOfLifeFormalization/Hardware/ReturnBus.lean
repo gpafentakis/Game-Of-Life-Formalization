@@ -7,9 +7,9 @@ noncomputable section
 # The ret stage
 
 Six lanes (`Bus.lanes`): the answers of zones 0–2 (`Answer`, out on lanes `2 − z` at lag 2) and the
-token tails (`TokenReturn`, out at `P_z` at lag 3), all of latency `retLatency + 2 xo + 2 Lg`. They are far
-apart: tails end above row `−59327` (needs `xo ≥ xoMin`), answers below it lie west of 0 or east of
-`xo + 4000`.
+token tails (`TokenReturn`, out at `P_z` at lag 0), all of latency `retLatency + 2 xo + 2 Lg`. They
+are far apart: tails end above the answers' highest row `r₂Row − 150` (`xo ≥ xoMin`), and answers
+below it lie west of 0 or east of their columns `xv z ≥ xo + 4000`.
 -/
 
 set_option linter.unusedVariables false
@@ -36,7 +36,7 @@ def E (i : Fin 6) : List BoundingBox :=
   if h : (i : ℕ) < 3 then (A G).coarse ⟨i, h⟩ else G.coarse ⟨i - 3, by omega⟩
 
 /-- The latency of the stage. -/
-def L : ℕ := Frame.retLatency + 2 * G.xo + 2 * G.Lg
+def L : ℕ := Answer.retLatency + 2 * G.xo + 2 * G.Lg
 
 lemma lane_latency (i : Fin 6) : (lane G i).g.latency = L G := by
   unfold lane L; split

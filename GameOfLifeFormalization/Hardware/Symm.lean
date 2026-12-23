@@ -3,11 +3,11 @@ import GameOfLifeFormalization.Hardware.Envelope
 /-!
 # Symmetry: transport of envelopes, ports and pieces
 
-Life commutes with the quarter turn (`iterate_step_rotate90`, `LGate.rotate`), and so does everything
-the layouts use: containment, covering and separation (`BoundingBox.Sub.rotate90`, `Covered.rotate`,
-`BoxSep.rotate90`, `BoxesSep.rotate`), ports (`Port.advance_rotate`) and pieces (`Piece.rotate`).
-So a fact certified in one orientation holds in all four: only the base turns `EN`, `ES` are
-checked, the other six are turns of them, and `rotN k` indexes tables by orientation.
+Life commutes with the quarter turn (`iterate_step_rotate90`, `LGate.rotate`), and so does
+everything the layouts use: containment, covering and separation (`BoundingBox.Sub.rotate90`,
+`Covered.rotate`, `BoxSep.rotate90`, `BoxesSep.rotate`), ports (`Port.advance_rotate`) and pieces
+(`Piece.rotate`). So a fact certified in one orientation holds in all four: only the base turns
+`EN`, `ES` are checked, the other six are turns of them, and `rotN k` indexes tables by orientation.
 -/
 
 namespace BoundingBox
@@ -42,9 +42,13 @@ def Port.rotN (k : ℕ) (p : Port) : Port := Port.rotate^[k] p
 lemma Port.rotN_succ (k : ℕ) (p : Port) : p.rotN (k + 1) = (p.rotN k).rotate :=
   Function.iterate_succ_apply' _ _ _
 
-lemma Port.advance_rotN (k : ℕ) (p : Port) (M : ℕ) : (p.advance M).rotN k = (p.rotN k).advance M :=
-  (Function.Semiconj.iterate_right (f := fun q : Port => q.advance M) (ga := Port.rotate)
-    (fun q => (Port.advance_rotate q M).symm) k p).symm
+lemma Port.later_rotate (p : Port) (k : ℕ) : (p.later k).rotate = p.rotate.later k := by
+  obtain ⟨d, x, l⟩ := p
+  cases d <;> simp [Port.later, Port.rotate, rot90, Direction.delta, Direction.ccw] <;> ring
+
+lemma Port.later_rotN (k : ℕ) (p : Port) (t : ℕ) : (p.later t).rotN k = (p.rotN k).later t :=
+  (Function.Semiconj.iterate_right (f := fun q : Port => q.later t) (ga := Port.rotate)
+    (fun q => (Port.later_rotate q t).symm) k p).symm
 
 namespace LGate
 
@@ -73,13 +77,15 @@ lemma rotN_tight (k : ℕ) (g : LGate n m) : (g.rotN k).tight = rotBoxes^[k] g.t
 lemma rotN_procs (k : ℕ) (g : LGate n m) : (g.rotN k).procs = rotBoxes^[k] g.procs :=
   Function.Semiconj.iterate_right (f := LGate.procs) rotate_procs k g
 
-/-- **A cover by one box, turned `k` times.** -/
-lemma Covered.rotN (k : ℕ) {bs : List BoundingBox} {e : BoundingBox} (h : Covered bs [e]) :
-    Covered (rotBoxes^[k] bs) [e.rotN k] := by
+/-- **A cover, turned `k` times.** -/
+lemma Covered.rotN (k : ℕ) {bs E : List BoundingBox} (h : Covered bs E) :
+    Covered (rotBoxes^[k] bs) (E.map (·.rotN k)) := by
   induction k with
-  | zero => exact h
+  | zero => simpa [BoundingBox.rotN] using h
   | succ k ih =>
-    rw [Function.iterate_succ_apply', BoundingBox.rotN_succ]
+    rw [Function.iterate_succ_apply',
+      show E.map (·.rotN (k + 1)) = rotBoxes (E.map (·.rotN k)) by
+        simp [rotBoxes, BoundingBox.rotN_succ]]
     exact Covered.rotate ih
 
 end LGate

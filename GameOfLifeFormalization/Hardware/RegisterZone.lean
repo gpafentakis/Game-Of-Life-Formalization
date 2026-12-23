@@ -4,9 +4,9 @@ import GameOfLifeFormalization.Hardware.Register
 # Register zones: generic facts
 
 For any table, no cells: `lane p = col - row` is constant along a glider, so lanes 5 apart are far
-(`lane_gl`, `lane_con`); under `RunGe b` every cell is a glider in flight or has diagonal at least `lo +
-6b` (`cfgAt_sub`); `cfgAt_shift` restarts the train at any time; `run_shift`, `runGe_shift`: the
-abstract register is translation invariant, so operations are checked at position 0.
+(`lane_gl`, `lane_con`); under `RunGe b` every cell is a glider in flight or has diagonal at least
+`lo + 6b` (`cfgAt_sub`); `cfgAt_shift` restarts the train at any time; `run_shift`, `runGe_shift`:
+the abstract register is translation invariant, so operations are checked at position 0.
 -/
 
 open LifeSet Device

@@ -55,7 +55,7 @@ lemma far_rest {b : BoundingBox} (h : FarRest G b) {p q : ℤ × ℤ} (hp : InBo
 
 /-- A box far from the core's work: the strip, every factory box, the probe box. -/
 def FarProcs (b : BoundingBox) : Prop :=
-  FarStrip G b ∧ (∀ k : Fin 13, BoxSep b ((Factory.box (fKind k)).translate (G.off k))) ∧
+  FarStrip G b ∧ (∀ k : Fin 13, BoxSep b ((Factory.box (fVar k)).translate (G.off k))) ∧
     BoxSep b ⟨-6, 3, -32, 2 * (G.M : ℤ) + 4⟩
 
 instance (b : BoundingBox) : Decidable (FarProcs G b) := by unfold FarProcs; infer_instance

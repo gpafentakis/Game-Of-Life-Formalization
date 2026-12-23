@@ -5,8 +5,8 @@ import GameOfLifeFormalization.Hardware.Circuit
 
 `certifyBV`: a run of a pattern is certified by its board. The side conditions are those of
 `BitCore`: the pattern and the target lie in the board, and one walk of the bit board (`runOK`)
-keeps the ring clear and ends at the target's bits. They are stated as one proposition, discharged by
-`simp (disch := decide) only [bitcert]` (unions split, tiles placed by their `_sub` and `_enc`
+keeps the ring clear and ends at the target's bits. They are stated as one proposition, discharged
+by `simp (disch := decide) only [bitcert]` (unions split, tiles placed by their `_sub` and `_enc`
 facts, small patterns cell by cell) and then the kernel, which checks the walk.
 -/
 

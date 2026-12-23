@@ -1,84 +1,194 @@
+import GameOfLifeFormalization.Hardware.Comb
+import GameOfLifeFormalization.Hardware.KitTiles
 import GameOfLifeFormalization.Hardware.LaneData
+import GameOfLifeFormalization.Hardware.ZoneCore
 
 noncomputable section
 
 /-!
-# The zone module: data
+# The zone module: its lanes
 
-Each lane is one `Feed.Lane`: its head's corners, its output port and its numbers. What a lane needs
-(`Feed.Lane.Ok`) is checked by `decide`.
+Every lane is computed from the core and the comb, none is written out. A lane's *head* goes from
+its row to its output `Q`, two generations before the core input it feeds (`early2`): straight up to
+a north output, or a run of `runE` (`runW`) columns before an east (west) one, the shortest that
+clear the corner (`head`). Its entry, head latency and skew follow from the corners (`mk`).
+
+* Gated lane `i` feeds factory `i`'s gated ship from row `-P/2 - P i` (`gRowOf`, `P = kitG.P`,
+  the bus's lane pitch); the probe lane comes from row `P/2` (`probeRow`). They all take the feed's
+  latency.
+* The comb is 26 forks `fork k`, 420 rows apart, ending in a sink at fork 0's trunk. Clock lane
+  `k` starts where fork `k`'s branch arrives (`cIn`), takes the comb's latency `combLat k`, and
+  feeds the clock target of rank `k` by its head's column (`rank`, `src`), so the lanes never
+  cross.
+* The token lane runs over the top into fork 25; its latency is the least that fits (`fit`).
+
+What a lane needs (`Feed.Lane.Ok`) is checked by `decide`.
 -/
 
 namespace ZoneData
 
-open Feed Route LGate
+open Feed Route LGate Polyline
 
-/-- The gated lanes' rows, in the core's order: factory `k`, then the probe. -/
-def gRows : Fin 14 → Lane := ![
-  ⟨[⟨.EN, -204, -993⟩, ⟨.NE, -993, -404⟩, ⟨.EN, -404, -693⟩, ⟨.NW, -693, -901⟩], ⟨.west, (-901, -873), 0⟩, -204, -1038, 2580, -120000, 375000, 134496, 2⟩,
-  ⟨[⟨.EN, -612, -1751⟩], ⟨.north, (-1716, -1751), 0⟩, -612, -1798, 2340, -120000, 375000, 136256, 2⟩,
-  ⟨[⟨.EN, -1020, -2685⟩, ⟨.NE, -2685, -1220⟩, ⟨.EN, -1220, -2385⟩, ⟨.NW, -2385, -2593⟩], ⟨.west, (-2593, -2565), 0⟩, -1020, -2754, 4380, -120000, 375000, 136128, 2⟩,
-  ⟨[⟨.EN, -1428, -3221⟩, ⟨.NW, -3221, -3439⟩], ⟨.west, (-3439, -3401), 0⟩, -1428, -3272, 4560, -120000, 375000, 136984, 2⟩,
-  ⟨[⟨.EN, -1836, -4079⟩, ⟨.NW, -4079, -4285⟩], ⟨.west, (-4285, -4259), 0⟩, -1836, -4142, 5460, -120000, 375000, 137824, 2⟩,
-  ⟨[⟨.EN, -2244, -5437⟩, ⟨.NE, -5437, -2444⟩, ⟨.EN, -2444, -5137⟩], ⟨.north, (-5100, -5137), 0⟩, -2244, -5502, 6540, -120000, 375000, 139464, 2⟩,
-  ⟨[⟨.EN, -2652, -5759⟩, ⟨.NW, -5759, -5977⟩], ⟨.west, (-5977, -5939), 0⟩, -2652, -5816, 7200, -120000, 375000, 139432, 2⟩,
-  ⟨[⟨.EN, -3060, -6907⟩, ⟨.NE, -6907, -3260⟩, ⟨.EN, -3260, -6607⟩, ⟨.NW, -6607, -6823⟩], ⟨.west, (-6823, -6787), 0⟩, -3060, -6976, 8760, -120000, 375000, 140192, 2⟩,
-  ⟨[⟨.EN, -3468, -7451⟩, ⟨.NW, -7451, -7669⟩], ⟨.west, (-7669, -7631), 0⟩, -3468, -7502, 8940, -120000, 375000, 141064, 2⟩,
-  ⟨[⟨.EN, -3876, -8607⟩, ⟨.NE, -8607, -4076⟩, ⟨.EN, -4076, -8307⟩, ⟨.NW, -8307, -8515⟩], ⟨.west, (-8515, -8487), 0⟩, -3876, -8670, 10500, -120000, 375000, 141840, 2⟩,
-  ⟨[⟨.EN, -4284, -9655⟩, ⟨.NE, -9655, -4484⟩, ⟨.EN, -4484, -9355⟩], ⟨.north, (-9330, -9355), 0⟩, -4284, -9720, 10920, -120000, 375000, 143520, 2⟩,
-  ⟨[⟨.EN, -4692, -10501⟩, ⟨.NE, -10501, -4892⟩, ⟨.EN, -4892, -10201⟩], ⟨.north, (-10176, -10201), 0⟩, -4692, -10548, 11760, -120000, 375000, 144336, 2⟩,
-  ⟨[⟨.EN, -5100, -11145⟩, ⟨.NE, -11145, -5300⟩, ⟨.EN, -5300, -10845⟩, ⟨.NW, -10845, -11053⟩], ⟨.west, (-11053, -11025), 0⟩, -5100, -11214, 13140, -120000, 375000, 144288, 2⟩,
-  ⟨[⟨.EN, 204, -215⟩, ⟨.NE, -215, -4⟩], ⟨.east, (-4, -30), 0⟩, 204, -272, 960, -120000, 375000, 134584, 2⟩]
+/-- The cut: the column where every lane enters a zone, west of its core. -/
+@[consts] def cut : ℤ := -136000
 
-/-- The clock lanes' rows in comb order (from the bottom of the trunk). -/
-def cRows : Fin 26 → Lane := ![
-  ⟨[⟨.EN, 3001, 902⟩], ⟨.north, (959, 902), 0⟩, 3001, 833, 4260, -20229, 51360, 4976, 3⟩,
-  ⟨[⟨.EN, 3421, 806⟩, ⟨.NE, 806, 3221⟩, ⟨.EN, 3221, 1106⟩, ⟨.NW, 1106, 692⟩, ⟨.WS, 692, 905⟩], ⟨.south, (872, 905), 0⟩, 3421, 763, 7080, -20229, 52200, 3136, 3⟩,
-  ⟨[⟨.EN, 3841, 1534⟩, ⟨.NE, 1534, 1743⟩], ⟨.east, (1743, 1719), 0⟩, 3841, 1477, 4740, -20229, 53040, 4888, 3⟩,
-  ⟨[⟨.EN, 4261, 1984⟩, ⟨.NW, 1984, 1748⟩], ⟨.west, (1748, 1804), 0⟩, 4261, 1925, 5580, -20229, 53880, 3992, 3⟩,
-  ⟨[⟨.EN, 4681, 2594⟩], ⟨.north, (2651, 2594), 0⟩, 4681, 2543, 4200, -20229, 54720, 4976, 3⟩,
-  ⟨[⟨.EN, 5101, 2498⟩, ⟨.NE, 2498, 4901⟩, ⟨.EN, 4901, 2798⟩, ⟨.NW, 2798, 2384⟩, ⟨.WS, 2384, 2597⟩], ⟨.south, (2564, 2597), 0⟩, 5101, 2443, 7080, -20229, 55560, 3136, 3⟩,
-  ⟨[⟨.EN, 5521, 3130⟩, ⟨.NE, 3130, 5321⟩, ⟨.EN, 5321, 3430⟩], ⟨.north, (3497, 3430), 0⟩, 5521, 3073, 4860, -20229, 56400, 4936, 3⟩,
-  ⟨[⟨.EN, 5941, 3634⟩, ⟨.NW, 3634, 3230⟩, ⟨.WS, 3230, 3433⟩], ⟨.south, (3410, 3433), 0⟩, 5941, 3573, 6420, -20229, 57240, 3216, 3⟩,
-  ⟨[⟨.EN, 6361, 3988⟩, ⟨.NE, 3988, 6161⟩, ⟨.EN, 6161, 4288⟩], ⟨.north, (4343, 4288), 0⟩, 6361, 3925, 4860, -20229, 58080, 4912, 3⟩,
-  ⟨[⟨.EN, 6781, 4492⟩, ⟨.NW, 4492, 4076⟩, ⟨.WS, 4076, 4291⟩], ⟨.south, (4256, 4291), 0⟩, 6781, 4425, 6420, -20229, 58920, 3192, 3⟩,
-  ⟨[⟨.EN, 7201, 4620⟩, ⟨.NE, 4620, 7001⟩, ⟨.EN, 7001, 4920⟩, ⟨.NE, 4920, 5127⟩], ⟨.east, (5127, 5105), 0⟩, 7201, 4569, 5340, -20229, 59760, 4824, 3⟩,
-  ⟨[⟨.EN, 7621, 5070⟩, ⟨.NE, 5070, 7421⟩, ⟨.EN, 7421, 5370⟩, ⟨.NW, 5370, 5132⟩], ⟨.west, (5132, 5190), 0⟩, 7621, 5017, 6180, -20229, 60600, 3928, 3⟩,
-  ⟨[⟨.EN, 8041, 5668⟩, ⟨.NE, 5668, 7841⟩, ⟨.EN, 7841, 5968⟩], ⟨.north, (6035, 5968), 0⟩, 8041, 5623, 4800, -20229, 61440, 4936, 3⟩,
-  ⟨[⟨.EN, 8461, 6172⟩, ⟨.NW, 6172, 5768⟩, ⟨.WS, 5768, 5971⟩], ⟨.south, (5948, 5971), 0⟩, 8461, 6123, 6360, -20229, 62280, 3216, 3⟩,
-  ⟨[⟨.EN, 8881, 6816⟩], ⟨.north, (6881, 6816), 0⟩, 8881, 6765, 4140, -20229, 63120, 4992, 3⟩,
-  ⟨[⟨.EN, 9301, 6720⟩, ⟨.NE, 6720, 9101⟩, ⟨.EN, 9101, 7020⟩, ⟨.NW, 7020, 6614⟩, ⟨.WS, 6614, 6819⟩], ⟨.south, (6794, 6819), 0⟩, 9301, 6665, 7020, -20229, 63960, 3152, 3⟩,
-  ⟨[⟨.EN, 9721, 7360⟩, ⟨.NE, 7360, 9521⟩, ⟨.EN, 9521, 7660⟩], ⟨.north, (7727, 7660), 0⟩, 9721, 7303, 4800, -20229, 64800, 4936, 3⟩,
-  ⟨[⟨.EN, 10141, 7864⟩, ⟨.NW, 7864, 7460⟩, ⟨.WS, 7460, 7663⟩], ⟨.south, (7640, 7663), 0⟩, 10141, 7803, 6360, -20229, 65640, 3216, 3⟩,
-  ⟨[⟨.EN, 10561, 8516⟩], ⟨.north, (8573, 8516), 0⟩, 10561, 8453, 4140, -20229, 66480, 4976, 3⟩,
-  ⟨[⟨.EN, 10981, 8420⟩, ⟨.NE, 8420, 10781⟩, ⟨.EN, 10781, 8720⟩, ⟨.NW, 8720, 8306⟩, ⟨.WS, 8306, 8519⟩], ⟨.south, (8486, 8519), 0⟩, 10981, 8353, 7020, -20229, 67320, 3136, 3⟩,
-  ⟨[⟨.EN, 11401, 8838⟩, ⟨.NE, 8838, 11201⟩, ⟨.EN, 11201, 9138⟩, ⟨.NE, 9138, 9357⟩], ⟨.east, (9357, 9323), 0⟩, 11401, 8787, 5280, -20229, 68160, 4848, 3⟩,
-  ⟨[⟨.EN, 11821, 9288⟩, ⟨.NE, 9288, 11621⟩, ⟨.EN, 11621, 9588⟩, ⟨.NW, 9588, 9362⟩], ⟨.west, (9362, 9408), 0⟩, 11821, 9235, 6120, -20229, 69000, 3952, 3⟩,
-  ⟨[⟨.EN, 12241, 9684⟩, ⟨.NE, 9684, 12041⟩, ⟨.EN, 12041, 9984⟩, ⟨.NE, 9984, 10203⟩], ⟨.east, (10203, 10169), 0⟩, 12241, 9627, 5280, -20229, 69840, 4848, 3⟩,
-  ⟨[⟨.EN, 12661, 10134⟩, ⟨.NE, 10134, 12461⟩, ⟨.EN, 12461, 10434⟩, ⟨.NW, 10434, 10208⟩], ⟨.west, (10208, 10254), 0⟩, 12661, 10075, 6120, -20229, 70680, 3952, 3⟩,
-  ⟨[⟨.EN, 13081, 11054⟩], ⟨.north, (11111, 11054), 0⟩, 13081, 11003, 4080, -20229, 71520, 4976, 3⟩,
-  ⟨[⟨.EN, 13501, 10958⟩, ⟨.NE, 10958, 13301⟩, ⟨.EN, 13301, 11258⟩, ⟨.NW, 11258, 10844⟩, ⟨.WS, 10844, 11057⟩], ⟨.south, (11024, 11057), 0⟩, 13501, 10903, 6960, -20229, 72360, 3136, 3⟩]
+/-- The core's run: `coreM` periods from the factories to the probe's answer. -/
+@[consts] def coreM : ℕ := 11160
 
-/-- The token lane's row. -/
-def tRow : Lane := ⟨[⟨.EN, -5520, -11799⟩, ⟨.NE, -11799, -13950⟩, ⟨.ES, -13950, 20500⟩], ⟨.south, (-13635, 20500), 0⟩, -5520, -11844, 82260, -120000, 301740, 3168, 1⟩
+/-- The core's first factory column and the factories' spacing. -/
+@[consts] def coreσ : ℤ := -900
+@[consts] def coreD : ℕ := 846
 
+/-- The core's geometry. -/
+def G₀ : ZoneCore.Geo where
+  σ₀ := coreσ
+  D := coreD
+  M := coreM
+  hσ := by norm_num [coreσ]
+  hD := by norm_num [coreD]
+  hC := by norm_num [coreM, coreσ, coreD]
+  hM := by norm_num [coreM]
+
+/-- The strip's far edge (`ZoneCore.Geo.σL`), in the core's constants. -/
+@[consts] lemma G₀_σ₀ : G₀.σ₀ = coreσ := rfl
+@[consts] lemma G₀_σL : G₀.σL = coreσ - 12 * coreD - 2 := rfl
+
+/-- The port two generations earlier (lag below 4). -/
+def early2 (p : Port) : Port :=
+  if 2 ≤ p.lag then ⟨p.dir, p.phase, p.lag - 2⟩ else ⟨p.dir, p.phase - p.dir.delta, p.lag + 2⟩
+
+/-- The shortest runs before an east and a west output whose corner clears the lane. -/
+def runE : ℤ := 153
+def runW : ℤ := 148
+
+/-- The column the head to `Q` turns on. -/
+def turnCol (Q : Port) : ℤ :=
+  match Q.dir with
+  | .east => Q.phase.2 - runE
+  | .west => Q.phase.2 + runW
+  | _ => Q.phase.2
+
+/-- The head from row `ρ` to `Q`. -/
+def head (ρ : ℤ) (Q : Port) : List TSpec :=
+  match Q.dir with
+  | .east => [⟨.EN, ρ, turnCol Q⟩, ⟨.NE, turnCol Q, Q.phase.1⟩]
+  | .west => [⟨.EN, ρ, turnCol Q⟩, ⟨.NW, turnCol Q, Q.phase.1⟩]
+  | _ => [⟨.EN, ρ, Q.phase.2⟩]
+
+/-- The lane through the corners `ts` to `Q`, from the cut `cs`, of latency `C`, started two
+    generations late: its entry, head latency and skew are computed. -/
+def mk (ts : List TSpec) (Q : Port) (cs : ℤ) (C : ℕ) : Lane :=
+  let E := ray (back Q)
+  let p := (sufIn E (legsOf ts)).phase
+  let Λ := (sufLat E (legsOf ts) - 4 * fd E (legsOf ts)).toNat
+  ⟨ts, Q, p.1, p.2, Λ, cs, C, (C - 2 * (p.2 - cs) - Λ).toNat, 2⟩
+
+/-- The least latency `≥ b + minSkew` that is a whole kit period and leaves a skew divisible by 8
+    (for `4 ∣ b`). -/
+def fit (b : ℕ) : ℕ := 15 * (b % 8) + 120 * ((b + LaneUnit.minSkew - 15 * (b % 8) + 119) / 120)
+
+/-! ## The comb -/
+
+/-- The fork turned for the comb: input south, trunk south, branch west. -/
+def forkR : LGate 1 2 := forkLGate.reflect.rotate.rotate.rotate
+
+def forkSpec : forkR.DelaySpec 2 where
+  Mk := 1
+  in_pair := by decide
+  out_pair := by decide
+
+/-- The comb's fork, two generations later (lags 0, 0, 2: phase 2, like every ship of the zone). -/
+def forkC : LGate 1 2 := forkR.delay 2 forkSpec
+
+/-- Where the comb stands: fork `k` (from the bottom) is the basic fork translated by
+    `(forkA - 420 k, forkB)`. -/
+def forkA : ℤ := -3076
+@[consts] def forkB : ℤ := 20424
+
+/-- Fork `k` of the comb, from the bottom. -/
+def fork (k : ℕ) : LGate 1 2 := forkC.translate (forkA - 420 * k, forkB)
+
+def sinkR : LGate 1 0 := sinkGate.rotate.rotate.rotate
+
+/-- The sink sits where fork 0's trunk arrives, and is kept `sinkExt` periods longer: the comb's
+    base latency, which every clock lane's skew is measured from. -/
+def sinkT : ℤ × ℤ := (((fork 0).out 0).advance 90).phase - (sinkR.inp 0).phase
+def sinkExt : ℕ := 1070
+
+/-- The sink at the bottom of the trunk. -/
+def sink : LGate 1 0 := (sinkR.translate sinkT).extend0 sinkExt
+
+/-! ## The lanes -/
+
+
+/-- Clock target `c`'s port, in the half-turned frame, two generations earlier. -/
+def cQ (c : Fin 40) : Port := early2 (G₀.inp c).rotate.rotate
+
+/-- The column the head of clock target `c` turns on. -/
+def key (c : ℕ) : ℤ := turnCol (cQ ⟨c % 40, by omega⟩)
+
+/-- The comb position of clock target `c` (`13 ≤ c < 39`): heads further west come first. -/
+def rank (c : ℕ) : ℕ := ((List.range 26).filter fun d => key (13 + d) < key c).length
+
+/-- The clock target at comb position `k`. -/
+def src (k : ℕ) : Fin 40 :=
+  ⟨(13 + ((List.range 26).find? fun d => rank (13 + d) = k).getD 0) % 40, by omega⟩
+
+/-- Where clock lane `k` starts: fork `k`'s branch, half turned, two generations earlier. -/
+def cIn (k : ℕ) : Port := early2 (((fork k).out 1).advance 90).rotate.rotate
+
+/-- Clock lane `k`, in the half-turned frame. -/
+def cRow (k : Fin 26) : Lane :=
+  mk (head (cIn k).phase.1 (cQ (src k))) (cQ (src k)) (cIn k).phase.2 (combLat fork sink 90 k)
+
+/-- The row of gated lane `i`: lanes a pitch apart, half a pitch above row 0 (the probe's lane is
+    half a pitch below, `probeRow`). -/
+@[consts] def gRowOf (i : ℕ) : ℤ := -(kitG.P : ℤ) / 2 - kitG.P * (i : ℤ)
+@[consts] def probeRow : ℤ := (kitG.P : ℤ) / 2
+
+/-- The token lane's row: the slot after the gated lanes. -/
+@[consts] def tokRow : ℤ := gRowOf 13
+
+/-- The token lane's output, before fork 25. -/
+def tokQ : Port := early2 (back ((fork 25).inp 0))
+
+/-- The token lane's column north and its row over the top. -/
+@[consts] def tokWest : ℤ := -11900
+@[consts] def tokTop : ℤ := -14100
+
+/-- The token lane's corners: east on the row after the gated lanes, north, then east over the
+    top. -/
+def tokTs : List TSpec :=
+  [⟨.EN, tokRow, tokWest⟩, ⟨.NE, tokWest, tokTop⟩, ⟨.ES, tokTop, tokQ.phase.2⟩]
+
+/-- The token lane, from three columns west of the cut, of the least latency that fits. -/
+def tRow : Lane :=
+  let l := mk tokTs tokQ (cut - 3) 0
+  mk tokTs tokQ (cut - 3) (fit (2 * (l.x - l.cs) + l.Λ).toNat)
+
+/-- **The feed's latency**: the token lane, its wire into the comb, and the comb. -/
+def feedLatency : ℕ := tRow.C + 4 * Kit.ships + combLat fork sink 90 26
+
+/-- The gated lanes, in the core's order: factory `i`'s gated ship, then the probe. They take
+    the feed's latency. -/
+def gRow (i : Fin 14) : Lane :=
+  let Q := early2 (G₀.inp (if (i : ℕ) < 13 then ⟨i, by omega⟩ else 39))
+  mk (head (if (i : ℕ) < 13 then gRowOf i else probeRow) Q) Q cut feedLatency
+
+/-- The feed's latency, evaluated. -/
+@[consts] theorem feedLatency_eq : feedLatency = 430380 := by decide +kernel
 
 /-- The gated lanes. -/
-def gated (i : Fin 14) : LaneData := ⟨gRows i, by fin_cases i <;> decide +kernel⟩
+def gated (i : Fin 14) : LaneData := ⟨gRow i, by fin_cases i <;> decide +kernel⟩
 
 /-- The clock lanes in comb order. -/
-def clocks : List LaneData := List.ofFn fun i => ⟨cRows i, by fin_cases i <;> decide +kernel⟩
+def clocks : List LaneData := List.ofFn fun i => ⟨cRow i, by fin_cases i <;> decide +kernel⟩
 
 def tok : LaneData := ⟨tRow, by decide +kernel⟩
 
-/-- Fork `k` of the comb (from the bottom) is the basic fork translated by
-    `(forkA - 420 k, forkB)`; the sink by `sinkT`, kept `sinkExt` periods longer. -/
-def forkA : ℤ := -3076
-def forkB : ℤ := 20425
-def sinkT : ℤ × ℤ := (-2685, 20571)
-def sinkExt : ℕ := 851
-
-/-- Core input `c` is output `permTab c` of the local gate. -/
-def permTab : Fin 40 → Fin 40 := ![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 19, 21, 23, 24, 27, 29, 31, 33, 34, 36, 39, 14, 17, 18, 20, 22, 25, 26, 28, 30, 32, 35, 37, 38, 13]
+/-- Core input `c` is output `permTab c` of the local gate: gated lanes first, the probe's lane
+    13, then the clock lanes in comb order. -/
+def permTab (c : Fin 40) : Fin 40 :=
+  if (c : ℕ) < 13 then c else if (c : ℕ) = 39 then 13 else ⟨(14 + rank c) % 40, by omega⟩
 
 end ZoneData

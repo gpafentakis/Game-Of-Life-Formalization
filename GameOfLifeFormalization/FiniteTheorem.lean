@@ -20,7 +20,7 @@ variable {S V : Type} [Fintype S] [DecidableEq S] [Inhabited S] [Fintype V] [Dec
 
 /-- **The loop for a controller.** -/
 noncomputable def lifeLoop : LifeLoop δ disp where
-  G := ZoneModule.G₀
+  G := ZoneData.G₀
   n := 6 + LoopInst.w δ disp
   g := LoopInst.loop δ disp
   hloop := GlobalLoop.loop_closes _
@@ -36,7 +36,7 @@ noncomputable def lifeLoop : LifeLoop δ disp where
   fresh_reg := Readout.fresh_reg
   core := Readout.core₀ δ disp
   hd := Readout.hd δ disp
-  blk := RegisterTable.shape0
+  blk := RegisterTable.SL.block
   origin := Readout.zR δ disp
   dir := Readout.rdir
   j₀ := Readout.j₀ δ disp

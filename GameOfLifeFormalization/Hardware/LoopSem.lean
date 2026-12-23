@@ -12,7 +12,7 @@ passes its lanes straight through to the zones and returns their answers (`zp_o`
 the second stage adds the looped lanes; the first is the controller block beside the trees (`s1_o`).
 -/
 
-open LifeSet Device LGate SGate ZoneModule ZoneStage Regions OddTree.Geo Loop ZoneBank ZonePath PathStage ControlStage
+open LifeSet Device LGate SGate ZoneData ZoneModule ZoneStage Regions OddTree.Geo Loop ZoneBank ZonePath PathStage ControlStage
 open TickMachine ZoneCore
 
 namespace LoopSem

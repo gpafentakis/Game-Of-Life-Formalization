@@ -5,7 +5,7 @@ import GameOfLifeFormalization.Hardware.Primitives
 
 A turn puts a north lane on a column of the other parity than `Basis`/`Primitives` expect, so these
 certified tiles take their north lane on an odd column: `coll2Gate` (annihilation, `(a ∧ ¬b, b ∧
-¬a)`, north lane at `(10, 15)`), `cross2Gate` (crossing, `(b, a)`, at `(48, 13)`), and `forkLGate`
+¬a)`, north lane at `(16, 15)`), `cross2Gate` (crossing, `(b, a)`, at `(40, 23)`), and `forkLGate`
 (the fork with its input 30 columns upstream). `pairTile` turns a certificate of two
 crossing lanes into a gate.
 -/
@@ -36,8 +36,8 @@ def pairTile (e n : Port) (M : ℕ) (o : Fin 2 → Port) (f : BFun 2 2) (pr : Bo
       exacts [dead_stays_dead ∅ _ rfl, e.ship_travels, n.ship_travels, hboth.2])
 
 def coll2E : Port := ⟨.east, (0, 0), 0⟩
-def coll2N : Port := ⟨.north, (10, 15), 0⟩
-def coll2Proc : BoundingBox := ⟨-27, 13, -3, 37⟩
+def coll2N : Port := ⟨.north, (16, 15), 2⟩
+def coll2Proc : BoundingBox := ⟨-27, 21, -3, 37⟩
 
 theorem coll2_both :
     StaysIn (coll2E.ship ∪ coll2N.ship) [coll2Proc] (4 * Kit.ships) ∧
@@ -45,15 +45,15 @@ theorem coll2_both :
   certifyBV _ coll2Proc (4 * Kit.ships) ∅
     (by simp (disch := decide) only [bitcert]; decide +kernel)
 
-/-- Collision with the north lane at `(10, 15)`. -/
+/-- Collision with the north lane at `(16, 15)`, two generations late. -/
 def coll2Gate : LGate 2 2 :=
   pairTile coll2E coll2N Kit.ships ![coll2E.advance Kit.ships, coll2N.advance Kit.ships] notFn coll2Proc (by simpa [notFn, signals_two] using coll2_both)
     (by simp [notFn, signals_two]) (by simp [notFn, signals_two]) (by simp [notFn, signals_two])
     (by decide) (by decide)
 
 def cross2E : Port := ⟨.east, (0, 0), 0⟩
-def cross2N : Port := ⟨.north, (48, 13), 0⟩
-def cross2Proc : BoundingBox := ⟨-19, 51, -3, 67⟩
+def cross2N : Port := ⟨.north, (40, 23), 2⟩
+def cross2Proc : BoundingBox := ⟨-31, 51, -3, 67⟩
 
 theorem cross2_both :
     StaysIn (cross2E.ship ∪ cross2N.ship) [cross2Proc] (4*30) ∧
@@ -62,7 +62,7 @@ theorem cross2_both :
   certifyBV _ cross2Proc (4*30) _
     (by simp (disch := decide) only [bitcert]; decide +kernel)
 
-/-- Crossing with the north lane at `(48, 13)`. -/
+/-- Crossing with the north lane at `(40, 23)`, two generations late. -/
 def cross2Gate : LGate 2 2 :=
   pairTile cross2E cross2N 30 ![cross2N.advance 30, cross2E.advance 30] crossFn cross2Proc
     (by simpa [crossFn, signals_two, Finset.union_comm] using cross2_both)
@@ -83,5 +83,5 @@ theorem forkL_run (x : Fin 1 → Bool) :
 
 /-- Fan-out with its input 30 columns upstream of the fork tile's own. -/
 def forkLGate : LGate 1 2 :=
-  .certTile forkBody ![forkLE] ![forkOutE, forkOutN] forkFn 480 forkLBoard forkTight forkBody_cert
+  .certTile forkBody ![forkLE] ![forkOutE, forkOutN] forkFn 480 forkLBoard [forkTight] forkBody_cert
     forkL_run

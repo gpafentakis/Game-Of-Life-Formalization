@@ -7,7 +7,7 @@ import GameOfLifeFormalization.Logic.Bus
 A *standard block* of width `w` is an `LGate w w` with ports on east lanes `P` rows apart (input `i`
 at `(i·P, 0)`, output at `(i·P, X)`), latency `2X + σk` (skew `σk`), bodies in columns `[10, X-3]`
 and work in `[-3, X+8]` of a fixed row band. `seq` (30 columns apart), `par` (stacked, by rows),
-`rays` and `stack` keep these. A `BusKit` gives blocks for the four bus primitives and a skew-`σ`
+`rays` and `stackSub` keep these. A `BusKit` gives blocks for the four bus primitives and a skew-`σ`
 identity bump; `compile` turns every `Bus` circuit into a block (equalising skews and widths before
 `par`), `compile_fn` is its correctness, and `kit_complete`: every Boolean function is one standard
 block, given a constant-true lane.

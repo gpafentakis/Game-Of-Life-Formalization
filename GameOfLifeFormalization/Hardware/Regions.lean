@@ -16,7 +16,7 @@ set_option linter.unusedVariables false
 
 namespace Regions
 
-open LifeSet Device LGate SGate ZoneModule ZoneStage Register
+open LifeSet Device LGate SGate ZoneData ZoneModule ZoneStage Register
 
 lemma farSets_boxes {A B : List BoundingBox} (h : BoxesSep A B) :
     FarSets (boxSet A) (boxSet B) := by
@@ -44,18 +44,30 @@ lemma boxSet_eq_shift (X : List BoundingBox) (d : ℤ × ℤ) :
   ext p
   simp [boxSet, moved, mem_shift, inBox_translate]
 
-/-- Hull of the zone feed's bodies (`ZoneModule.ZT`). -/
-def HT : BoundingBox := ⟨-14022, 304, -119930, 20573⟩
-/-- Hull of the zone feed's work (`ZoneModule.ZP`), and of `HT`. -/
-def HP : BoundingBox := ⟨-14025, 304, -Frame.zoneReach, 20576⟩
-/-- Hull of the 13 factory boxes. -/
-def FH : BoundingBox := ⟨-11111, -872, -11065, -872⟩
-/-- The probe box. -/
-def PB : BoundingBox := ⟨-6, 3, -32, 22324⟩
+/-- Hull of the zone feed's bodies (`ZoneModule.ZT`): from the token's corner tile over the top
+    (73 rows above its vertex) down to the probe lane's band, from the token's skewer (`bandT`, 70
+    columns past its start `cut - 3`) to the comb's forks (148 columns past `forkB`). -/
+def HT : BoundingBox := ⟨tokTop - 73, probeRow + kitG.A₂, cut - 3 + 70, forkB + 148⟩
+/-- Hull of the zone feed's work (`ZoneModule.ZP`), and of `HT`: three cells more, and from the
+    lanes' start. -/
+def HP : BoundingBox := ⟨tokTop - 76, probeRow + kitG.A₂, -Frame.zoneReach - 3, forkB + 151⟩
+/-- Hull of the 13 factory boxes: a box lies within rows `-84..83` and columns `-79..85` of its
+    glider (`Factory.box_rel`), which is on row `σf` and column `σf + L`, `σL ≤ σf ≤ σ₀`
+    (`σf_le`), `-7 ≤ L ≤ 12` (`fLane_bounds`). -/
+def FH : BoundingBox := ⟨G₀.σL - 84, G₀.σ₀ + 83, G₀.σL - 7 - 79, G₀.σ₀ + 12 + 85⟩
+/-- The probe box: the probe's track through the core's run (`ZoneCore.Geo.pbox`). -/
+def PB : BoundingBox := ⟨-6, 3, -32, 2 * ZoneData.coreM + 4⟩
 
-lemma hulls : Covered ZT [HT] ∧ Covered ZP [HP] ∧
-    (∀ k : Fin 13, ((Factory.box (ZoneCore.fKind k)).translate (G₀.off k)).Sub FH) := by
+lemma hulls : Covered ZT [HT] ∧ Covered ZP [HP] := by
   decide +kernel
+
+lemma factories_FH (k : Fin 13) :
+    ((Factory.box (ZoneCore.fVar k)).translate (G₀.off k)).Sub FH := by
+  have := Factory.box_rel (ZoneCore.fVar k)
+  have := G₀.σf_le k
+  have := ZoneCore.fLane_bounds k
+  simp only [BoundingBox.Sub, BoundingBox.translate, FH, ZoneCore.Geo.off, Factory.offset] at *
+  omega
 
 lemma HT_sub : HT.Sub HP := by unfold HT HP BoundingBox.Sub; simp only [consts]; norm_num
 
@@ -65,7 +77,7 @@ lemma zone_procs : zone.procs ⊆ boxSet [HP] ∪ ZoneCore.procs G₀ := by
     (fun b hb => ⟨HP, List.mem_singleton_self _, by
       simp only [List.mem_singleton] at hb; subst hb; exact HT_sub⟩)))
   rintro p (((hp | hp) | (hp | hp)))
-  exacts [Or.inl (boxSet_mono (feed_spec.procs.trans hulls.2.1) hp), Or.inr (rest_sub_procs G₀ hp),
+  exacts [Or.inl (boxSet_mono (feed_spec.procs.trans hulls.2) hp), Or.inr (rest_sub_procs G₀ hp),
     Or.inl (hT hp), Or.inr hp]
 
 /-- A box far from a zone's bodies (zone frame). -/
@@ -97,7 +109,7 @@ lemma farP_sets {X : List BoundingBox} (h : ∀ b ∈ X, FarP b) : FarSets (boxS
     exact far_of_boxes (h b hb).1 hpb hqe
   · obtain ⟨-, hs, hf, hp⟩ := h b hb
     refine far_procs G₀ ⟨hs, fun k => BoxSep.of_sub (show b.Sub b by unfold BoundingBox.Sub; omega)
-      (hulls.2.2 k) hf, by simpa [PB, G₀] using hp⟩ hpb hq
+      (factories_FH k) hf, by simpa [PB, G₀] using hp⟩ hpb hq
 
 /-- Zone moved by `d`. -/
 noncomputable def Z (d : ℤ × ℤ) : SGate 15 1 := zone.translate d
@@ -127,10 +139,11 @@ lemma zone_procs' : zone.procs ⊆ boxSet zoneBoxes ∪ ZoneCore.Geo.strip G₀ 
     exact Or.inl ⟨HP, by simp [zoneBoxes], hpe⟩
   · exact Or.inr hs
   · refine Or.inl ⟨FH, by simp [zoneBoxes], ?_⟩
-    exact InBox.mono hk (hulls.2.2 k)
+    exact InBox.mono hk (factories_FH k)
   · refine Or.inl ⟨PB, by simp [zoneBoxes], ?_⟩
     simp only [ZoneCore.Geo.pbox, Set.mem_setOf_eq] at hpb
-    unfold InBox PB; simp only [G₀] at hpb; push_cast at hpb; omega
+    simp only [InBox, PB, ZoneData.coreM]; simp only [G₀, ZoneData.coreM] at hpb
+    push_cast at hpb; omega
 
 lemma Z_procs_sub (d : ℤ × ℤ) :
     (Z d).procs ⊆ boxSet (moved zoneBoxes (-d)) ∪ shift (ZoneCore.Geo.strip G₀) d := by

@@ -6,11 +6,11 @@ import Mathlib.Tactic.DeriveFintype
 # The controller
 
 One standard block (`life_computes`) computing a tick of `TickMachine.control` for `δ`. Lane `ℓ` is
-on row `408 ℓ`: `[0, 3)` the answers (zone `z` on lane `2 − z`), `false` out; `[3, 5)` dummies; `[5
-+ 110 z, +14)` gated group `z` (register `regOf z`), lane `5 + 110 z + m` carrying the zone's input
-`gperm m` (`ZoneModule.inPort`), other lanes of `[5, lp0)` dummies; `[lp0, nIn)` the looped lanes
-(one-hot state, halt bit, one-hot display); `nIn` the constant lane, then looped ancillas. `out c a
-j` is lane `j`'s output; `ctrl_exists` gives the block.
+on row `P ℓ` (`P = kitG.P`): `[0, 3)` the answers (zone `z` on lane `2 − z`), `false` out; `[3, 5)`
+dummies; `[5 + 110 z, +14)` gated group `z` (register `regOf z`), lane `5 + 110 z + m` carrying the
+zone's input `gperm m` (`ZoneModule.inPort`), other lanes of `[5, lp0)` dummies; `[lp0, nIn)` the
+looped lanes (one-hot state, halt bit, one-hot display); `nIn` the constant lane, then looped
+ancillas. `out c a j` is lane `j`'s output; `ctrl_exists` gives the block.
 -/
 
 open TickMachine CounterMachine LGate

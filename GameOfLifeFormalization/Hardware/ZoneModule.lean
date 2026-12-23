@@ -9,51 +9,16 @@ noncomputable section
 /-!
 # The zone module
 
-The core takes 40 signals (13 gated, 26 clock and cleaner at odd lag, the probe) from 15 east lanes
-at the cut `cs`: 14 gated lanes (`ZoneData.gated`) and one token lane, which runs over the top to a
-comb of 26 forks going south (`LGate.comb`, one fork translated) ending in a sink; fork `k` feeds
-clock lane `k`, a `Feed` lane in the half-turned frame. Everything is assembled from the generic
-theorems; the concrete facts are box separations and port equalities, each a `decide`.
+The core takes 40 signals (13 gated, 26 clock and cleaner ships, the token's copies, the probe) from
+15 east lanes at the cut `cs`: 14 gated lanes (`ZoneData.gated`) and one token lane, which runs over
+the top to a comb of 26 forks going south (`LGate.comb`, one fork translated) ending in a sink; fork
+`k` feeds clock lane `k`, a `Feed` lane in the half-turned frame. Everything is assembled from the
+generic theorems; the concrete facts are box separations and port equalities, each a `decide`.
 -/
 
 namespace ZoneModule
 
 open LGate Feed ZoneData BoundingBox Device
-
-/-- The core's geometry. -/
-def G₀ : ZoneCore.Geo where
-  σ₀ := -900
-  D := 846
-  M := 11160
-  hσ := by norm_num
-  hD := by norm_num
-  hC := by norm_num
-  hM := by norm_num
-
-/-- The fork turned for the comb: input south, trunk south, branch west. -/
-def forkR : LGate 1 2 := forkLGate.reflect.rotate.rotate.rotate
-
-def forkSpec : forkR.DelaySpec 3 where
-  Mk := 1
-  in_pair := by decide
-  out_pair := by decide
-
-/-- The comb's fork, three generations later (lags 1, 1, 3). -/
-def forkC : LGate 1 2 := forkR.delay 3 forkSpec
-
-/-- Fork `k` of the comb, from the bottom. -/
-def fork (k : ℕ) : LGate 1 2 := forkC.translate (ZoneData.forkA - 420 * k, ZoneData.forkB)
-
-def sinkR : LGate 1 0 := sinkGate.rotate.rotate.rotate
-
-def sinkSpec : sinkR.DelaySpec 1 where
-  Mk := 1
-  in_pair := by decide
-  out_body i := i.elim0
-  out_pair i := i.elim0
-
-/-- The sink at the bottom of the trunk, kept until the clock lanes' base latency. -/
-def sink : LGate 1 0 := ((sinkR.delay 1 sinkSpec).translate sinkT).extend0 sinkExt
 
 /-- Clock lane `k` (the default is never used). -/
 def lane (k : ℕ) : LaneData := clocks.getD k tok

@@ -5,10 +5,10 @@ noncomputable section
 /-!
 # The second stage: zone path beside the looped lanes
 
-`PathStage = zonePath ‖ loopS`. The looped lanes start on lane `lp0 = 245`, below the zone path, and are as
-long as its tick `zoneTick + retLatency + 2 xo + 4 Lg` through their west run `Xs = 240240 + Lg −
-1680 (w − 1)` (`Lg` linear in `w`, `Geo.room`). `withProcs` widens the work region to the lanes'
-coarse boxes.
+`PathStage = zonePath ‖ loopS`. The looped lanes start on lane `lp0 = 245`, below the zone path, and
+are as long as its tick `zoneTick + retLatency + 2 xo + 4 Lg` through their west run `Xs = xsBase +
+Lg − (nest / 4) (w − 1)` (`Lg` linear in `w`, `Geo.room`). `withProcs` widens the work region to the
+lanes' coarse boxes.
 -/
 
 set_option linter.unusedVariables false
@@ -21,36 +21,50 @@ open LifeSet Device LGate SGate ZoneModule ZoneStage Regions OddTree.Geo Loop Zo
 def withProcs {n m : ℕ} (A : SGate n m) (P : Set (ℤ × ℤ)) (h : A.procs ⊆ P) : SGate n m :=
   { A with procs := P, run_in := fun s x hx k hk => (A.run_in s x hx k hk).trans h }
 
-/-- The global parameters: the zone path's, and the number of looped lanes. -/
+/-- The looped lanes' entry and return rays (`Loop.Geo.E₀`, `R₀`). -/
+@[consts] def loopE₀ : ℕ := 60
+@[consts] def loopR₀ : ℕ := 179
+/-- The outer lane's skew: the least multiple of 120 a skewer takes (`LaneUnit.minSkew`). -/
+@[consts] def loopσ : ℕ := 120 * ((LaneUnit.minSkew + 119) / 120)
+/-- The west run for `Lg = 0` and one lane: a looped lane takes `2 fixedCells + 4 cornerExtra +
+    4 E₀ + 4 R₀ + 2 xo + 4 Xs + σ₀ + nest (w − 1)` (`Loop.Geo.L`), which must be the zone path's tick
+    `zoneTick + retLatency + 2 xo + 4 Lg`; each further lane's extra skew `nest` is paid by
+    `nest / 4` fewer columns. -/
+@[consts] def xsBase : ℕ :=
+  (Frame.zoneTick + Answer.retLatency -
+    (2 * fixedCells + 4 * cornerExtra + 4 * loopE₀ + 4 * loopR₀) - loopσ) / 4
+
+/-- The global parameters: the zone path's, and the number of looped lanes. `room` is
+    `Loop.Geo.room` for this west run. -/
 structure Geo extends TokenReturn.Geo where
   w : ℕ
   hw : 1 ≤ w
-  room : 18480 * (w - 1) ≤ 713970 + 3 * Lg
+  room : (2 * nest + 3 * (nest / 4)) * (w - 1) + 2 * loopσ + 180 ≤ 3 * xsBase + 3 * Lg
 
 variable (G : Geo)
 
 /-- The looped lanes' geometry. -/
 def loopGeo : Loop.Geo where
   xo := G.xo
-  r₀ := 408 * 245
+  r₀ := (kitG.P : ℤ) * 245
   w := G.w
-  E₀ := 60
-  R₀ := 125
-  Xs := 240210 + G.Lg - 1680 * (G.w - 1)
-  σ₀ := 3240
+  E₀ := loopE₀
+  R₀ := loopR₀
+  Xs := xsBase + G.Lg - nest / 4 * (G.w - 1)
+  σ₀ := loopσ
   hxo := G.hxo
-  hE₀ := by norm_num
-  hE₀' := le_rfl
-  hR₀ := by norm_num
-  hR₀' := le_rfl
+  hE₀ := by decide
+  hE₀' := by decide
+  hR₀ := by decide
+  hR₀' := by decide
   hXs := by
     have := G.room; obtain ⟨t, ht⟩ := G.hLg
     exact Nat.dvd_of_mod_eq_zero (by (simp only [consts] at *; omega))
-  hσ := by norm_num
-  hσ' := le_rfl
+  hσ := by decide
+  hσ' := by decide
   room := by have := G.room; (simp only [consts] at *; omega)
 
-lemma loop_L : (loopGeo G).L = Frame.zoneTick + Frame.retLatency + 2 * G.xo + 4 * G.Lg := by
+lemma loop_L : (loopGeo G).L = Frame.zoneTick + Answer.retLatency + 2 * G.xo + 4 * G.Lg := by
   simp only [Loop.Geo.L, loopGeo]
   layout_close
 
@@ -61,10 +75,11 @@ def loopHull : List BoundingBox := (List.finRange G.w).flatMap (loopGeo G).coars
 noncomputable def loopS : SGate G.w G.w :=
   withProcs (SGate.ofLGate (loopGeo G).bus.1 (loopGeo G).bus.2.period (by
     rw [(loopGeo G).bus.2.latency, loop_L]
-    obtain ⟨t, ht⟩ := G.hLg; obtain ⟨u, hu⟩ := G.hxo; exact ⟨16104 + u + 2 * t, by (simp only [consts] at *; omega)⟩))
+    obtain ⟨t, ht⟩ := G.hLg; obtain ⟨u, hu⟩ := G.hxo
+    exact ⟨(Frame.zoneTick + Answer.retLatency) / 60 + u + 2 * t, by (simp only [consts] at *; omega)⟩))
     (boxSet (loopHull G)) (Regions.boxSet_mono (loopGeo G).bus.2.coveredP)
 
-lemma loopS_T : (loopS G).T = Frame.zoneTick + Frame.retLatency + 2 * G.xo + 4 * G.Lg := by
+lemma loopS_T : (loopS G).T = Frame.zoneTick + Answer.retLatency + 2 * G.xo + 4 * G.Lg := by
   show (loopGeo G).bus.1.latency = _
   rw [(loopGeo G).bus.2.latency, loop_L]
 
@@ -81,7 +96,7 @@ lemma loopS_inp (k : Fin G.w) : (loopS G).inp k = ⟨.east, ((loopGeo G).ρ k, G
 lemma loopS_out (k : Fin G.w) : (loopS G).out k = ⟨.east, ((loopGeo G).ρ k, 0), 2⟩ := by
   change (loopGeo G).bus.1.out k = _; erw [(loopGeo G).bus.2.out, ((loopGeo G).laneSpec k).out]
 
-lemma zonePath_T : (zonePath G.toGeo).T = Frame.zoneTick + Frame.retLatency + 2 * G.xo + 4 * G.Lg := by
+lemma zonePath_T : (zonePath G.toGeo).T = Frame.zoneTick + Answer.retLatency + 2 * G.xo + 4 * G.Lg := by
   have h₁ : (fanS G.toGeo).T = 2 * G.Lg := by
     unfold fanS; rw [SGate.ofLGate_T]; exact (Fan.bus G.toGeo).2.latency
   have h₂ : (mid G.toGeo).T = Frame.zoneTick := Zz_T G.toGeo 0

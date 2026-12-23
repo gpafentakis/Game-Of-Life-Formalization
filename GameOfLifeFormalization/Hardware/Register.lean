@@ -3,13 +3,13 @@ import GameOfLifeFormalization.Hardware.Device
 /-!
 # The register theorem: a train of gliders against a still life
 
-A sliding-block register is a still life (the *constellation*) and a train of
-gliders on parallel lanes, each reaction leaving another still life, maybe shifted along the track:
-a *slow salvo*, so only the order of the gliders matters. The physics is a finite `Table`, one
-certificate per (shape, lane) at the origin; the rest is proved for every table: translation
-(`iterate_step_translate`), diagonal separation (`LifeSet.stepSet_iterate_union_farAt`), and `train_run`: at
-every time the configuration is the explicit `Table.at s n gs T` (still life or one reaction, plus
-gliders in flight). Frame: a glider moves `(+1,+1)` per 4 generations, lane `L` at stage `σ` is
+A sliding-block register is a still life (the *constellation*) and a train of gliders on parallel
+lanes, each reaction leaving another still life, maybe shifted along the track: a *slow salvo*, so
+only the order of the gliders matters. The physics is a finite `Table`, one certificate per (shape,
+lane) at the origin; the rest is proved for every table: translation (`iterate_step_translate`),
+diagonal separation (`LifeSet.stepSet_iterate_union_farAt`), and `train_run`: at every time the
+configuration is the explicit `Table.at s n gs T` (still life or one reaction, plus gliders in
+flight). Frame: a glider moves `(+1,+1)` per 4 generations, lane `L` at stage `σ` is
 `glider + (σ, σ + L)`, position `n` is `cells + (3n, 3n)`; `Spaced` is the one spacing hypothesis.
 -/
 
@@ -39,6 +39,10 @@ lemma tr_union (s t : GameState) (d : ℤ × ℤ) : tr (s ∪ t) d = tr s d ∪ 
 
 lemma iterate_tr (s : GameState) (d : ℤ × ℤ) (k : ℕ) : step^[k] (tr s d) = tr (step^[k] s) d :=
   iterate_step_translate s d k
+
+/-- A still pattern, moved, is still. -/
+lemma still_tr {s : GameState} (h : step s = s) (d : ℤ × ℤ) : step (tr s d) = tr s d := by
+  simpa only [Function.iterate_one, h] using iterate_tr s d 1
 
 lemma mem_tr {s : GameState} {d p : ℤ × ℤ} : p ∈ tr s d ↔ ∃ q ∈ s, q + d = p := by
   simp only [tr, Finset.mem_image]

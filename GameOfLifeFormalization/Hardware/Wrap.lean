@@ -51,9 +51,9 @@ lemma delay_inp (a : Piece) (k hk hi ho) : (a.delay k hk hi ho).g.inp 0 = (a.g.i
 lemma delay_out (a : Piece) (k hk hi ho) : (a.delay k hk hi ho).g.out 0 = (a.g.out 0).later k := rfl
 
 /-- The band of a one-lane unit of length `X`: bodies. -/
-def unitT (X : ℕ) : BoundingBox := ⟨-300, 100, 10, (X : ℤ) - 3⟩
+def unitT (X : ℕ) : BoundingBox := ⟨-kitG.A₁, kitG.A₂, 10, (X : ℤ) - 3⟩
 /-- The band of a one-lane unit of length `X`: work. -/
-def unitP (X : ℕ) : BoundingBox := ⟨-300, 100, -3, (X : ℤ) + 8⟩
+def unitP (X : ℕ) : BoundingBox := ⟨-kitG.A₁, kitG.A₂, -3, (X : ℤ) + 8⟩
 
 /-- A one-lane unit of the kit bus as a piece. -/
 def ofUnit (U : LaneUnit kitG) : Piece where
@@ -64,12 +64,12 @@ def ofUnit (U : LaneUnit kitG) : Piece where
     obtain ⟨⟨h₁, h₂⟩, h₃, h₄⟩ := U.htight b hb
     refine ⟨_, List.mem_singleton_self _, ?_⟩
     simp only [kitG] at h₁ h₂
-    unfold BoundingBox.Sub unitT; push_cast at *; omega
+    simp only [BoundingBox.Sub, unitT, kitG_A₁, kitG_A₂]; push_cast at *; omega
   hP b hb := by
     obtain ⟨⟨h₁, h₂⟩, h₃, h₄⟩ := U.hprocs b hb
     refine ⟨_, List.mem_singleton_self _, ?_⟩
     simp only [kitG] at h₁ h₂
-    unfold BoundingBox.Sub unitP; push_cast at *; omega
+    simp only [BoundingBox.Sub, unitP, kitG_A₁, kitG_A₂]; push_cast at *; omega
 
 /-- **A skewer of any length**: skew `S`, length `X`, when the latency
     `2X + S` is a multiple of 60 and there is room. -/
@@ -83,7 +83,7 @@ theorem skewerX (S X : ℕ) (h8 : 8 ∣ S) (hS : LaneUnit.minSkew ≤ S) (h60 : 
   have hN30 : (Kit.pitch : ℤ) ∣ N := by
     have : (Kit.period : ℤ) ∣ (U.g.latency : ℤ) := by exact_mod_cast hU60
     have : (Kit.period : ℤ) ∣ 2 * (X : ℤ) + S := by exact_mod_cast h60
-    simp only [consts] at *; push_cast at *; omega
+    simp only [consts] at *; omega
   have hN₀ : 30 ≤ N := by omega
   set n : ℕ := (N / 2).toNat with hn
   have hn15 : Kit.ships ∣ n := by
